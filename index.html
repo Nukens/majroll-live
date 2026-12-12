@@ -3,66 +3,71 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MajRoll — живая лента рулетки</title>
-<meta name="description" content="Последние игры рулетки Majestic, Россия Онлайн и GTA5RP в реальном времени.">
+<title>MajRoll: живая лента рулетки</title>
+<meta name="description" content="Последние игры рулетки Majestic, Россия Онлайн и GTA5RP.">
+<meta name="theme-color" content="#101215">
 <style>
-:root{--bg:#0d0f14;--card:#151922;--line:#252b38;--text:#f2f4f8;--muted:#98a1b3;--accent:#f0394f;
---W:#e9edf5;--R:#ef4155;--G:#2fbf71;--Y:#f5c43c;color-scheme:dark}
+:root{--bg:#101215;--line:#2b2d33;--text:#f3f1ed;--soft:#a6a6af;--red:#e5484d;--W:#f0eee9;--R:#e5484d;--G:#35b56a;--Y:#f2c230;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
-.wrap{max-width:1180px;margin:0 auto;padding:24px 16px 48px}
-header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;margin-bottom:20px}
-h1{font-size:24px;line-height:1.2;margin:0;text-wrap:balance}h1 b{color:var(--accent)}
-#state{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
-#state::before{content:"";width:9px;height:9px;border-radius:50%;background:#6b7386}
-#state.on::before{background:var(--G)}#state.off::before{background:var(--accent)}
-main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
-section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
-h2{font-size:18px;margin:0}
-.sub{color:var(--muted);font-size:14px;margin:2px 0 12px;min-height:20px}
-.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.tabs:empty{display:none}
-.tabs button{font:inherit;font-size:13px;color:var(--text);background:none;border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:36px;cursor:pointer}
-.tabs button[aria-pressed=true]{border-color:var(--accent);background:#f0394f22}
-.tabs button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
-.strip{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px}
-.strip i{width:14px;height:22px;border-radius:4px}
-.counts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px;font-size:13px;color:var(--muted);text-align:center}
-.counts b{display:block;color:var(--text);font-size:16px;font-variant-numeric:tabular-nums}
-ol{list-style:none;margin:0;padding:0;max-height:520px;overflow:auto}
-li{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
-li.gap{display:block;color:var(--muted);font-size:13px}
-li.new{animation:in 1.2s ease-out}@keyframes in{from{background:#ffffff22}}
-.x{border-radius:6px;font-weight:700;font-size:14px;text-align:center;padding:3px 0;color:#10131a}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 Onest,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.wrap{max-width:1200px;margin:0 auto;padding:28px 24px 48px}
+header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;justify-content:space-between;margin-bottom:28px}
+h1{font-size:26px;font-weight:700;margin:0}h1 b{color:var(--red)}
+#state{color:var(--soft);font-size:15px}#state.off{color:var(--Y)}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+section{padding:0 28px;border-left:1px solid var(--line);min-width:0}
+section:first-child{padding-left:0;border:0}section:last-child{padding-right:0}
+h2{font-size:20px;margin:0 0 14px}
+.last{display:flex;align-items:center;gap:16px;min-height:72px}
+.last .x{width:92px;height:72px;font-size:32px;border-radius:10px}
+.last strong{display:block;font-size:22px}.last span.sub{color:var(--soft);font-size:15px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:14px}.tabs:empty{display:none}
+.tabs button{font:inherit;font-size:15px;color:var(--soft);background:none;border:0;border-bottom:2px solid transparent;padding:8px 0;min-height:40px;cursor:pointer}
+.tabs button:hover{color:var(--text)}.tabs button[aria-pressed=true]{color:var(--text);border-color:var(--red)}
+.counts{display:flex;height:26px;gap:2px;margin:16px 0 14px}
+.counts .x{min-width:26px;font-size:14px;border-radius:3px}
+ol{list-style:none;margin:0;padding:0}
+.row{display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;width:100%;font:inherit;color:inherit;text-align:left;background:none;border:0;border-radius:6px;padding:5px 6px;margin:0 -6px;width:calc(100% + 12px)}
+.row:hover,.row:focus-visible{background:#1c1e22;outline:0}.row:focus-visible{outline:2px solid var(--text)}
+.x{display:flex;align-items:center;justify-content:center;border-radius:5px;font-weight:700;color:#15161a;height:28px}
 .c-W{background:var(--W)}.c-R{background:var(--R)}.c-G{background:var(--G)}.c-Y{background:var(--Y)}
-time{color:var(--muted);font-size:14px}
-.empty{color:var(--muted);padding:20px 0}
-footer{color:var(--muted);font-size:13px;margin-top:20px;max-width:70ch}
-@media(max-width:860px){main{grid-template-columns:1fr}ol{max-height:340px}}
-@media(prefers-reduced-motion:reduce){li.new{animation:none}}
+time{color:var(--soft);font-size:15px}
+.gap{color:var(--soft);font-size:15px;padding:9px 0;margin:5px 0;border-block:1px dashed var(--line)}
+.new .row{animation:in 1.5s ease-out}@keyframes in{from{background:#3a3c42}}
+.more{font:inherit;color:var(--text);background:none;border:1px solid var(--line);border-radius:8px;min-height:44px;width:100%;margin-top:12px;cursor:pointer}.more:hover{border-color:var(--soft)}
+#tip{position:fixed;z-index:2;max-width:270px;background:#f3f1ed;color:#15161a;border-radius:8px;padding:9px 12px;font-size:15px;pointer-events:none;box-shadow:0 6px 20px #0008}
+#tip b{display:block}
+footer{color:var(--soft);font-size:15px;margin-top:32px;max-width:68ch}
+@media(max-width:860px){.wrap{padding:20px 16px 40px}main{grid-template-columns:1fr}section,section:first-child,section:last-child{padding:24px 0;border:0;border-top:1px solid var(--line)}.row{padding-block:8px}}
+@media(prefers-reduced-motion:reduce){.new .row{animation:none}}
 </style>
 </head>
 <body>
 <div class="wrap">
-<header><h1><b>MajRoll</b> — живая лента</h1><div id="state" role="status">Подключаюсь…</div></header>
+<header><h1><b>MajRoll</b> Живая лента</h1><div id="state" role="status">Загружаю игры…</div></header>
 <main></main>
-<footer>Игры присылает программа MajRoll у тех, кто сейчас играет. Если никто не играл, в ленте будет пропуск. Прошлые игры не предсказывают следующие.</footer>
+<footer>Игры присылают те, кто сейчас играет с MajRoll. Наведите на игру или нажмите на неё, чтобы увидеть число подтверждений. Прошлые игры не предсказывают следующие.</footer>
 </div>
+<div id="tip" role="tooltip" hidden></div>
 <script src="config.js"></script>
 <script type="module">
 const PROJECTS = {M: 'Majestic', O: 'Россия Онлайн', G: 'GTA5RP'};
 const X = {W: '2X', R: '3X', G: '5X', Y: '10X'}, NAME = {W: 'белый', R: 'красный', G: 'зелёный', Y: 'жёлтый'};
-const LIMIT = 150, params = new URLSearchParams(location.search), local = ['localhost', '127.0.0.1'].includes(location.hostname);
+const LIMIT = 150, PAGE = 15, QUIET = 180000;
+const params = new URLSearchParams(location.search), local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const DB = (local && params.get('db')) || window.LIVE_FEED_DB, NS = local && params.get('ns');
 const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const state = (cls, text) => { const s = document.getElementById('state'); s.className = cls; s.textContent = text; };
+const url = (path, query = '') => `${DB}/${path}.json?${query}${NS ? '&ns=' + NS : ''}`;
 const boards = {};
 
 for (const [id, title] of Object.entries(PROJECTS)) {
-  const box = $('section'), sub = $('p', 'sub', ' '), tabs = $('div', 'tabs'), strip = $('div', 'strip'), counts = $('div', 'counts'), list = $('ol');
-  box.setAttribute('aria-label', title);
-  box.append($('h2', '', title), sub, tabs, strip, counts, list);
+  const box = $('section'), last = $('div', 'last'), tabs = $('div', 'tabs'), counts = $('div', 'counts'), list = $('ol'), more = $('button', 'more', 'Показать ещё');
+  box.setAttribute('aria-label', title); more.type = 'button'; more.hidden = true;
+  box.append($('h2', '', title), last, tabs, counts, list, more);
   document.querySelector('main').append(box);
-  boards[id] = {sub, tabs, strip, counts, list, pick: null, seen: new Set(), ready: false, lanes: []};
+  const b = boards[id] = {last, tabs, counts, list, more, shown: PAGE, pick: null, seen: new Set(), ready: false, lanes: []};
+  more.onclick = () => { b.shown += 30; draw(id); };
 }
 
 // One project has several servers, each counting games on its own. Numbers that
@@ -70,44 +75,89 @@ for (const [id, title] of Object.entries(PROJECTS)) {
 function split(games) {
   const lanes = [];
   for (const g of games) {            // newest first
-    const lane = lanes.find(l => { const p = l.games.at(-1); const d = p.n - g.n; return d >= 0 && d <= 40 + (p.t - g.t) / 15000; });
-    if (!lane) lanes.push({games: [g]});
-    else if (lane.games.at(-1).n !== g.n) lane.games.push(g);
+    const lane = lanes.find(l => { const p = l.at(-1), d = p.n - g.n; return d >= 0 && d <= 40 + (p.t - g.t) / 15000; });
+    if (!lane) lanes.push([g]);
+    else if (lane.at(-1).n !== g.n) lane.push(g);
   }
   return lanes;
 }
 const clean = raw => Object.values(raw || {}).filter(g => g && X[g.c] && Number.isFinite(g.n) && Number.isFinite(g.t)).sort((a, b) => b.t - a.t || b.n - a.n);
-const ago = t => { const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? 'только что' : s < 3600 ? `${Math.floor(s / 60)} мин назад` : s < 86400 ? `${Math.floor(s / 3600)} ч назад` : `${Math.floor(s / 86400)} дн назад`; };
+const plural = (n, one, few, many) => n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+const clock = t => new Date(t).toLocaleTimeString('ru', {hour: '2-digit', minute: '2-digit'});
+const day = t => new Date(t).toLocaleDateString('ru', {day: 'numeric', month: 'long'});
+const when = t => day(t) === day(Date.now()) ? clock(t) : `${day(t)}, ${clock(t)}`;
+const square = g => $('span', 'x c-' + g.c, X[g.c]);
+const gap = text => $('li', 'gap', text);
 
 function draw(id, raw) {
   const b = boards[id]; if (raw !== undefined) b.lanes = split(clean(raw));
   const lanes = b.lanes; b.loaded = true;
-  b.tabs.replaceChildren(); b.strip.replaceChildren(); b.counts.replaceChildren(); b.list.replaceChildren();
-  if (!lanes.length) { b.sub.textContent = 'Игр пока нет'; b.list.append($('li', 'gap', 'Лента оживёт, когда кто-нибудь начнёт играть с MajRoll.')); return; }
+  const focused = b.list.contains(document.activeElement) && document.activeElement.dataset.key;
+  for (const e of [b.last, b.tabs, b.counts, b.list]) e.replaceChildren();
+  b.counts.hidden = !lanes.length; b.more.hidden = true;
+  if (!lanes.length) { b.last.append($('span', 'sub', 'Пока не было ни одной записи')); b.ready = true; return; }
   // Keep the chosen wheel while its numbers grow.
-  let lane = lanes.find(l => l.games.some(g => g.n === b.pick)) || lanes[0];
+  let games = lanes.find(l => l.some(g => g.n === b.pick)) || lanes[0];
   // Nobody chose by hand and this wheel went quiet: show the active one.
-  if (!b.manual && lanes[0].games[0].t - lane.games[0].t > 600000) lane = lanes[0];
-  b.pick = lane.games[0].n;
+  if (!b.manual && lanes[0][0].t - games[0].t > 600000) games = lanes[0];
+  const top = games[0]; b.pick = top.n;
+  const text = $('div'); text.append($('strong', '', '#' + top.n), $('span', 'sub', when(top.t)));
+  b.last.append(square(top), text);
   if (lanes.length > 1) for (const l of lanes.slice(0, 6)) {
-    const t = $('button', '', `#${l.games[0].n}`); t.type = 'button'; t.title = 'Отдельный сервер со своим счётом игр';
-    t.setAttribute('aria-pressed', l === lane); t.onclick = () => { b.pick = l.games[0].n; b.manual = true; draw(id); }; b.tabs.append(t);
+    const t = $('button', '', `Счёт #${l[0].n}`); t.type = 'button'; t.title = 'Отдельный сервер со своим счётом игр';
+    t.setAttribute('aria-pressed', l === games); t.onclick = () => { b.pick = l[0].n; b.manual = true; b.shown = PAGE; draw(id); }; b.tabs.append(t);
   }
-  const games = lane.games; b.sub.textContent = `Последняя игра #${games[0].n}, ${ago(games[0].t)}`;
-  for (const g of games.slice(0, 30).reverse()) { const i = $('i', 'c-' + g.c); i.title = `#${g.n} ${NAME[g.c]}`; b.strip.append(i); }
-  for (const c of 'WRGY') { const d = $('div', '', X[c]); d.prepend($('b', '', games.filter(g => g.c === c).length)); d.title = `${NAME[c]}: за последние ${games.length} игр в ленте`; b.counts.append(d); }
-  games.forEach((g, i) => {
-    const key = `${g.n}_${g.t}`, li = $('li', b.ready && !b.seen.has(key) ? 'new' : ''), chip = $('span', 'x c-' + g.c, X[g.c]);
-    chip.setAttribute('aria-label', `${X[g.c]}, ${NAME[g.c]}`);
-    const at = $('time', '', new Date(g.t).toLocaleTimeString('ru', {hour: '2-digit', minute: '2-digit'})); at.dateTime = new Date(g.t).toISOString(); at.title = new Date(g.t).toLocaleString('ru');
-    li.append(chip, $('span', '', '#' + g.n), at); b.list.append(li);
-    const next = games[i + 1], miss = next ? g.n - next.n - 1 : 0;
-    if (miss > 1) b.list.append($('li', 'gap', `пропущено номеров: ${miss}`));
-    b.seen.add(key);
+  for (const c of 'WRGY') {
+    const n = games.filter(g => g.c === c).length; if (!n) continue;
+    const part = $('span', 'x c-' + c, n); part.style.flex = n; part.title = `${X[c]}: ${n} из ${games.length} последних записей`; b.counts.append(part);
+  }
+  const silent = Date.now() - top.t;
+  if (silent > QUIET) b.list.append(gap(`С ${when(top.t)} не было ни одной записи`));
+  games.slice(0, b.shown).forEach((g, i) => {
+    const key = `${g.n}_${g.d}`, li = $('li', b.ready && !b.seen.has(key) ? 'new' : ''), row = $('button', 'row'), at = $('time', '', clock(g.t));
+    row.type = 'button'; row.dataset.key = key; row.dataset.p = id; row.dataset.c = g.c; at.dateTime = new Date(g.t).toISOString();
+    row.append(square(g), $('span', '', '#' + g.n), at); li.append(row); b.list.append(li);
+    if (focused === key) row.focus({preventScroll: true});
+    const next = games[i + 1]; if (!next) return;
+    const lost = g.n - next.n - 1;
+    if (g.t - next.t > QUIET) b.list.append(gap(`С ${when(next.t)} до ${when(g.t)} не было ни одной записи`));
+    else if (lost > 1) b.list.append(gap(`Нет записей о ${lost} ${plural(lost, 'номере', 'номерах', 'номерах')}`));
   });
-  b.ready = true;
+  games.forEach(g => b.seen.add(`${g.n}_${g.d}`));
+  b.more.hidden = games.length <= b.shown; b.ready = true;
 }
 setInterval(() => Object.keys(boards).forEach(id => boards[id].loaded && draw(id)), 30000);
+
+// The number of confirmations is asked only for the game under the pointer.
+const tip = document.getElementById('tip'); let shown = null, wait = 0;
+function place(row) {
+  const r = row.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(r.left + 60, innerWidth - t.width - 8)) + 'px';
+  tip.style.top = (r.top - t.height - 6 > 8 ? r.top - t.height - 6 : r.bottom + 6) + 'px';
+}
+function show(row) {
+  if (shown === row.dataset.p + row.dataset.key) return;
+  const {p, key, c} = row.dataset, id = shown = p + key;
+  clearTimeout(wait);
+  wait = setTimeout(async () => {
+    const head = `${PROJECTS[p]}, #${key.split('_')[0]}, ${X[c]} ${NAME[c]}`;
+    const fill = text => { if (shown !== id) return; tip.replaceChildren($('b', '', head), text); tip.hidden = false; place(document.querySelector(`.row[data-p="${p}"][data-key="${key}"]`) || row); };
+    fill('Считаю подтверждения…');
+    try {
+      const r = await fetch(url(`votes/${p}/${key}`)); if (!r.ok) throw 0;
+      const n = 1 + (Number(await r.json()) || 0);
+      fill(n === 1 ? 'Прислал 1 игрок' : `Одинаково прислали ${n} ${plural(n, 'игрок', 'игрока', 'игроков')}`);
+    } catch { fill('Не удалось узнать число подтверждений'); }
+  }, 150);
+}
+const hide = () => { clearTimeout(wait); shown = null; tip.hidden = true; };
+const rowOf = e => e.target.closest?.('.row');
+document.addEventListener('pointerover', e => { const r = rowOf(e); r ? show(r) : hide(); });
+document.addEventListener('focusin', e => { const r = rowOf(e); if (r) show(r); });
+document.addEventListener('click', e => { const r = rowOf(e); r ? show(r) : hide(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
+document.addEventListener('scroll', hide, {passive: true});
+document.documentElement.addEventListener('pointerleave', hide);
 
 // Free plan: 100 live connections. Everybody above that asks every 15 seconds.
 let polling = 0, fetched = 0;
@@ -117,14 +167,14 @@ async function poll() {
   const limit = Date.now() - fetched < 120000 ? 8 : LIMIT;   // then only the newest games
   try {
     await Promise.all(Object.keys(PROJECTS).map(async id => {
-      const r = await fetch(`${DB}/feed/${id}.json?orderBy=%22t%22&limitToLast=${limit}${NS ? '&ns=' + NS : ''}`);
+      const r = await fetch(url('feed/' + id, `orderBy=%22t%22&limitToLast=${limit}`));
       if (!r.ok) throw new Error(r.status);
       cache[id] = limit === LIMIT ? await r.json() || {} : {...cache[id], ...await r.json()};
       draw(id, cache[id]);
     }));
     fetched = Date.now();
-    if (polling) state('on', 'Обновляется каждые 15 секунд');
-  } catch { if (polling) state('off', 'Нет связи с лентой. Пробую снова…'); }
+    if (polling) state('', 'Обновляется раз в 15 секунд');
+  } catch { if (polling) state('off', 'Нет связи с лентой, пробую снова'); }
 }
 const startPolling = () => { if (!polling) { polling = setInterval(poll, 15000); poll(); } };
 const stopPolling = () => { clearInterval(polling); polling = 0; };
@@ -132,13 +182,14 @@ const stopPolling = () => { clearInterval(polling); polling = 0; };
 if (!DB) { state('off', 'Лента ещё не подключена'); Object.keys(boards).forEach(id => draw(id, {})); }
 else {
   const fallback = setTimeout(startPolling, 8000);
+  let online = false;
   try {
     const V = 'https://www.gstatic.com/firebasejs/10.14.1/';
     const [{initializeApp}, db] = await Promise.all([import(V + 'firebase-app.js'), import(V + 'firebase-database.js')]);
     const base = db.getDatabase(initializeApp({databaseURL: NS ? `${DB}?ns=${NS}` : DB}));
     db.onValue(db.ref(base, '.info/connected'), s => {
-      if (s.val()) { clearTimeout(fallback); stopPolling(); state('on', 'В прямом эфире'); }
-      else if (boards.M.ready || boards.O.ready || boards.G.ready) { state('off', 'Связь пропала. Подключаюсь снова…'); setTimeout(() => { if (document.getElementById('state').className === 'off') startPolling(); }, 8000); }
+      if (s.val()) { online = true; clearTimeout(fallback); stopPolling(); state('', 'Новые игры появляются сами'); }
+      else if (online) { online = false; state('off', 'Связь пропала, подключаюсь снова'); setTimeout(() => { if (!online) startPolling(); }, 8000); }
     });
     for (const id of Object.keys(PROJECTS))
       db.onValue(db.query(db.ref(base, 'feed/' + id), db.orderByChild('t'), db.limitToLast(LIMIT)), s => draw(id, s.val()), startPolling);
