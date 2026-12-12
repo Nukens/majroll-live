@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MajRoll — живая лента рулетки</title>
+<meta name="description" content="Последние игры рулетки Majestic, Россия Онлайн и GTA5RP в реальном времени.">
+<style>
+:root{--bg:#0d0f14;--card:#151922;--line:#252b38;--text:#f2f4f8;--muted:#98a1b3;--accent:#f0394f;
+--W:#e9edf5;--R:#ef4155;--G:#2fbf71;--Y:#f5c43c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;margin-bottom:20px}
+h1{font-size:24px;line-height:1.2;margin:0;text-wrap:balance}h1 b{color:var(--accent)}
+#state{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
+#state::before{content:"";width:9px;height:9px;border-radius:50%;background:#6b7386}
+#state.on::before{background:var(--G)}#state.off::before{background:var(--accent)}
+main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+h2{font-size:18px;margin:0}
+.sub{color:var(--muted);font-size:14px;margin:2px 0 12px;min-height:20px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.tabs:empty{display:none}
+.tabs button{font:inherit;font-size:13px;color:var(--text);background:none;border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:36px;cursor:pointer}
+.tabs button[aria-pressed=true]{border-color:var(--accent);background:#f0394f22}
+.tabs button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.strip{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px}
+.strip i{width:14px;height:22px;border-radius:4px}
+.counts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px;font-size:13px;color:var(--muted);text-align:center}
+.counts b{display:block;color:var(--text);font-size:16px;font-variant-numeric:tabular-nums}
+ol{list-style:none;margin:0;padding:0;max-height:520px;overflow:auto}
+li{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+li.gap{display:block;color:var(--muted);font-size:13px}
+li.new{animation:in 1.2s ease-out}@keyframes in{from{background:#ffffff22}}
+.x{border-radius:6px;font-weight:700;font-size:14px;text-align:center;padding:3px 0;color:#10131a}
+.c-W{background:var(--W)}.c-R{background:var(--R)}.c-G{background:var(--G)}.c-Y{background:var(--Y)}
+time{color:var(--muted);font-size:14px}
+.empty{color:var(--muted);padding:20px 0}
+footer{color:var(--muted);font-size:13px;margin-top:20px;max-width:70ch}
+@media(max-width:860px){main{grid-template-columns:1fr}ol{max-height:340px}}
+@media(prefers-reduced-motion:reduce){li.new{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1><b>MajRoll</b> — живая лента</h1><div id="state" role="status">Подключаюсь…</div></header>
+<main></main>
+<footer>Игры присылает программа MajRoll у тех, кто сейчас играет. Если никто не играл, в ленте будет пропуск. Прошлые игры не предсказывают следующие.</footer>
+</div>
+<script src="config.js"></script>
+<script type="module">
+const PROJECTS = {M: 'Majestic', O: 'Россия Онлайн', G: 'GTA5RP'};
+const X = {W: '2X', R: '3X', G: '5X', Y: '10X'}, NAME = {W: 'белый', R: 'красный', G: 'зелёный', Y: 'жёлтый'};
+const LIMIT = 150, params = new URLSearchParams(location.search), local = ['localhost', '127.0.0.1'].includes(location.hostname);
+const DB = (local && params.get('db')) || window.LIVE_FEED_DB, NS = local && params.get('ns');
+const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const state = (cls, text) => { const s = document.getElementById('state'); s.className = cls; s.textContent = text; };
+const boards = {};
+
+for (const [id, title] of Object.entries(PROJECTS)) {
+  const box = $('section'), sub = $('p', 'sub', ' '), tabs = $('div', 'tabs'), strip = $('div', 'strip'), counts = $('div', 'counts'), list = $('ol');
+  box.setAttribute('aria-label', title);
+  box.append($('h2', '', title), sub, tabs, strip, counts, list);
+  document.querySelector('main').append(box);
+  boards[id] = {sub, tabs, strip, counts, list, pick: null, seen: new Set(), ready: false, lanes: []};
+}
+
+// One project has several servers, each counting games on its own. Numbers that
+// continue each other belong to one wheel.
+function split(games) {
+  const lanes = [];
+  for (const g of games) {            // newest first
+    const lane = lanes.find(l => { const p = l.games.at(-1); const d = p.n - g.n; return d >= 0 && d <= 40 + (p.t - g.t) / 15000; });
+    if (!lane) lanes.push({games: [g]});
+    else if (lane.games.at(-1).n !== g.n) lane.games.push(g);
+  }
+  return lanes;
+}
+const clean = raw => Object.values(raw || {}).filter(g => g && X[g.c] && Number.isFinite(g.n) && Number.isFinite(g.t)).sort((a, b) => b.t - a.t || b.n - a.n);
+const ago = t => { const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? 'только что' : s < 3600 ? `${Math.floor(s / 60)} мин назад` : s < 86400 ? `${Math.floor(s / 3600)} ч назад` : `${Math.floor(s / 86400)} дн назад`; };
+
+function draw(id, raw) {
+  const b = boards[id]; if (raw !== undefined) b.lanes = split(clean(raw));
+  const lanes = b.lanes; b.loaded = true;
+  b.tabs.replaceChildren(); b.strip.replaceChildren(); b.counts.replaceChildren(); b.list.replaceChildren();
+  if (!lanes.length) { b.sub.textContent = 'Игр пока нет'; b.list.append($('li', 'gap', 'Лента оживёт, когда кто-нибудь начнёт играть с MajRoll.')); return; }
+  // Keep the chosen wheel while its numbers grow.
+  let lane = lanes.find(l => l.games.some(g => g.n === b.pick)) || lanes[0];
+  // Nobody chose by hand and this wheel went quiet: show the active one.
+  if (!b.manual && lanes[0].games[0].t - lane.games[0].t > 600000) lane = lanes[0];
+  b.pick = lane.games[0].n;
+  if (lanes.length > 1) for (const l of lanes.slice(0, 6)) {
+    const t = $('button', '', `#${l.games[0].n}`); t.type = 'button'; t.title = 'Отдельный сервер со своим счётом игр';
+    t.setAttribute('aria-pressed', l === lane); t.onclick = () => { b.pick = l.games[0].n; b.manual = true; draw(id); }; b.tabs.append(t);
+  }
+  const games = lane.games; b.sub.textContent = `Последняя игра #${games[0].n}, ${ago(games[0].t)}`;
+  for (const g of games.slice(0, 30).reverse()) { const i = $('i', 'c-' + g.c); i.title = `#${g.n} ${NAME[g.c]}`; b.strip.append(i); }
+  for (const c of 'WRGY') { const d = $('div', '', X[c]); d.prepend($('b', '', games.filter(g => g.c === c).length)); d.title = `${NAME[c]}: за последние ${games.length} игр в ленте`; b.counts.append(d); }
+  games.forEach((g, i) => {
+    const key = `${g.n}_${g.t}`, li = $('li', b.ready && !b.seen.has(key) ? 'new' : ''), chip = $('span', 'x c-' + g.c, X[g.c]);
+    chip.setAttribute('aria-label', `${X[g.c]}, ${NAME[g.c]}`);
+    const at = $('time', '', new Date(g.t).toLocaleTimeString('ru', {hour: '2-digit', minute: '2-digit'})); at.dateTime = new Date(g.t).toISOString(); at.title = new Date(g.t).toLocaleString('ru');
+    li.append(chip, $('span', '', '#' + g.n), at); b.list.append(li);
+    const next = games[i + 1], miss = next ? g.n - next.n - 1 : 0;
+    if (miss > 1) b.list.append($('li', 'gap', `пропущено номеров: ${miss}`));
+    b.seen.add(key);
+  });
+  b.ready = true;
+}
+setInterval(() => Object.keys(boards).forEach(id => boards[id].loaded && draw(id)), 30000);
+
+// Free plan: 100 live connections. Everybody above that asks every 15 seconds.
+let polling = 0, fetched = 0;
+const cache = {};
+async function poll() {
+  if (document.hidden && fetched) return;          // nobody looks: spend no traffic
+  const limit = Date.now() - fetched < 120000 ? 8 : LIMIT;   // then only the newest games
+  try {
+    await Promise.all(Object.keys(PROJECTS).map(async id => {
+      const r = await fetch(`${DB}/feed/${id}.json?orderBy=%22t%22&limitToLast=${limit}${NS ? '&ns=' + NS : ''}`);
+      if (!r.ok) throw new Error(r.status);
+      cache[id] = limit === LIMIT ? await r.json() || {} : {...cache[id], ...await r.json()};
+      draw(id, cache[id]);
+    }));
+    fetched = Date.now();
+    if (polling) state('on', 'Обновляется каждые 15 секунд');
+  } catch { if (polling) state('off', 'Нет связи с лентой. Пробую снова…'); }
+}
+const startPolling = () => { if (!polling) { polling = setInterval(poll, 15000); poll(); } };
+const stopPolling = () => { clearInterval(polling); polling = 0; };
+
+if (!DB) { state('off', 'Лента ещё не подключена'); Object.keys(boards).forEach(id => draw(id, {})); }
+else {
+  const fallback = setTimeout(startPolling, 8000);
+  try {
+    const V = 'https://www.gstatic.com/firebasejs/10.14.1/';
+    const [{initializeApp}, db] = await Promise.all([import(V + 'firebase-app.js'), import(V + 'firebase-database.js')]);
+    const base = db.getDatabase(initializeApp({databaseURL: NS ? `${DB}?ns=${NS}` : DB}));
+    db.onValue(db.ref(base, '.info/connected'), s => {
+      if (s.val()) { clearTimeout(fallback); stopPolling(); state('on', 'В прямом эфире'); }
+      else if (boards.M.ready || boards.O.ready || boards.G.ready) { state('off', 'Связь пропала. Подключаюсь снова…'); setTimeout(() => { if (document.getElementById('state').className === 'off') startPolling(); }, 8000); }
+    });
+    for (const id of Object.keys(PROJECTS))
+      db.onValue(db.query(db.ref(base, 'feed/' + id), db.orderByChild('t'), db.limitToLast(LIMIT)), s => draw(id, s.val()), startPolling);
+  } catch { startPolling(); }
+}
+</script>
+</body>
+</html>
