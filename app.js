@@ -1,7 +1,7 @@
-import {ROUND, FRESH, WHEEL, clean, sameWheel, join, split, slots, stats} from './model.js?v=8';
+import {ROUND, FRESH, WHEEL, clean, split, slots, stats} from './model.js?v=8';
 
-const PROJECTS = {M: 'Majestic', O: 'Россия Онлайн', G: 'GTA5RP'};
-const TITLES = {S: 'Majestic и Россия Онлайн', ...PROJECTS};
+const PROJECTS = {M: 'Majestic RP', O: 'Россия Онлайн', G: 'GTA5RP'};
+const hashes = {M:'#majestic', O:'#russia', G:'#gta5rp'};
 const X = {W: '2X', R: '3X', G: '5X', Y: '10X'}, NAME = {W: 'белый', R: 'красный', G: 'зелёный', Y: 'жёлтый'};
 const LIMIT = 250;
 const params = new URLSearchParams(location.search), local = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -17,43 +17,72 @@ const day = t => new Date(t).toLocaleDateString('ru', {day: 'numeric', month: 'l
 const when = t => day(t) === day(Date.now()) ? clock(t) : `${day(t)}, ${clock(t)}`;
 
 const raw = {M: [], O: [], G: []}, came = new Set(), seen = new Set(), chosen = {};
-let one = true, project = location.hash === '#gta5rp' ? 'G' : 'S', byHand = !!location.hash.match(/gta5rp/), sign = '';
+const fromHash = () => Object.keys(hashes).find(id => hashes[id] === location.hash);
+let project = fromHash() || 'M', sign = '';
+function select(id) {
+  project = id;
+  hide();
+  draw(true);
+}
+window.addEventListener('hashchange', () => { if (fromHash()) select(fromHash()); });
 
+// One permanent control per Firebase source, even when two streams coincide.
+const tabs = {};
+for (const [id, name] of Object.entries(PROJECTS)) {
+  const strip = $('span', 'strip');
+  strip.setAttribute('aria-hidden', 'true');
+  const label = $('small');
+  const button = $('button', '', $('strong', '', name), label, strip);
+  button.type = 'button';
+  button.onclick = () => {
+    history.replaceState(null, '', hashes[id]);
+    select(id);
+  };
+  tabs[id] = {button, label, strip};
+  by('pick').append(button);
+}
+function paintTabs() {
+  for (const [id, {button, label, strip}] of Object.entries(tabs)) {
+    button.setAttribute('aria-pressed', id === project);
+    const top = raw[id][0];
+    label.textContent = top ? when(top.t) : came.has(id) ? 'Нет записей' : 'Загрузка…';
+    const list = lane(id)[1]?.list || [];
+    strip.replaceChildren(...Array.from({length:12}, (_, i) =>
+      $('i', list[i] ? 'c-' + list[i].c : 'blank')));
+  }
+}
+paintTabs();
 function feed(id, value) {
-  raw[id] = clean(id, value); came.add(id);
-  one = sameWheel(raw.M, raw.O).one;
-  if (came.size < 3) return;
-  if (!one && project === 'S') project = 'M';
-  if (one && (project === 'M' || project === 'O')) project = 'S';
-  // Open the project where games are coming right now.
-  if (!byHand) { const t = p => (p === 'S' ? Math.max(raw.M[0]?.t || 0, raw.O[0]?.t || 0) : raw[p][0]?.t || 0); if (one) project = t('G') > t('S') ? 'G' : 'S'; }
+  raw[id] = clean(id, value);
+  came.add(id);
   draw(true);
 }
 
-function lane() {
-  const lanes = split(project === 'S' ? join(raw.M, raw.O) : raw[project]);
-  const c = chosen[project];
+function lane(id = project) {
+  const lanes = split(raw[id]);
+  const c = chosen[id];
   let l = c && lanes.find(l => l.list.some(g => g.n === c.n));
   if (l && !c.hand && lanes[0].list[0].t - l.list[0].t > 120000) l = null;
   l ||= lanes[0];
-  if (l) chosen[project] = {n: l.list[0].n, hand: !!(c && c.hand && l.list.some(g => g.n === c.n))};
+  if (l) chosen[id] = {n: l.list[0].n, hand: !!(c && c.hand && l.list.some(g => g.n === c.n))};
   return [lanes, l];
 }
 
 function draw(force) {
-  if (came.size < 3) return;
+  if (!came.has(project)) {
+    paintTabs();
+    by('now').textContent = 'Ждём данные проекта…';
+    for (const id of ['servers','ribbon','charts']) by(id).replaceChildren();
+    return;
+  }
   const now = Date.now(), [lanes, l] = lane(), age = l ? now - l.list[0].t : Infinity;
   if (l && age < FRESH) countdown(age);
   // Redraw only when something changed: a game, a choice or one more silent round.
-  const next = [project, one, l?.list[0].n, l?.list.length, lanes.length, age < FRESH, l && Math.floor((age - 20000) / ROUND)].join();
+  const next = [project, l?.list[0].n, l?.list.length, lanes.length, age < FRESH, l && Math.floor((age - 20000) / ROUND)].join();
   if (!force && next === sign) return;
   sign = next;
 
-  by('pick').replaceChildren(...(one ? ['S', 'G'] : ['M', 'O', 'G']).map(p => {
-    const b = $('button', '', TITLES[p]); b.type = 'button'; b.setAttribute('aria-pressed', p === project);
-    b.onclick = () => { project = p; byHand = true; history.replaceState(null, '', p === 'G' ? '#gta5rp' : location.pathname + location.search); hide(); draw(true); };
-    return b;
-  }));
+  paintTabs();
   by('servers').replaceChildren(...(lanes.length > 1 ? ['Серверы:', ...lanes.slice(0, 6).map(x => {
     const b = $('button', '', '#' + x.list[0].n); b.type = 'button'; b.title = 'У каждого сервера свой счёт игр'; b.setAttribute('aria-pressed', x === l);
     b.onclick = () => { chosen[project] = {n: x.list[0].n, hand: true}; hide(); draw(true); }; return b;
@@ -89,7 +118,7 @@ function drawRibbon(l, now) {
 const block = (title, sub, ...body) => $('div', '', $('h2', '', title), $('p', 'sub', sub), ...body);
 const note = (e, text) => { e.dataset.tip = text; return e; };
 function drawCharts(l, now) {
-  by('charts').hidden = !l; if (!l) return;
+  by('charts').hidden = !l; if (!l) { by('charts').replaceChildren(); return; }
   const s = stats(l, now), pct = v => Math.round(v * 100);
   const top = Math.max(.5, ...'WRGY'.split('').map(c => s.count[c] / s.total));
   const share = 'WRGY'.split('').map(c => {
