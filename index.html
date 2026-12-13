@@ -4,31 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MajRoll: живая лента рулетки</title>
-<meta name="description" content="Последние игры рулетки Majestic, Россия Онлайн и GTA5RP.">
+<meta name="description" content="Последние игры рулетки Majestic, Россия Онлайн и GTA5RP. MajRoll Mini в Telegram.">
 <meta name="theme-color" content="#101215">
 <meta property="og:title" content="MajRoll: живая лента рулетки">
 <meta property="og:description" content="Последние игры рулетки Majestic, Россия Онлайн и GTA5RP.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23e5484d'/%3E%3Cpath d='M8 23V9l8 8 8-8v14' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div class="wrap">
 <header>
 <h1><b>MajRoll</b> Живая лента</h1>
-<nav><a href="https://t.me/MajRoll">Telegram-канал</a><a class="buy" href="https://t.me/MajRoll_bot">Купить MajRoll</a></nav>
+<nav><a href="#mini">MajRoll Mini</a><a href="https://t.me/MajRoll">Telegram-канал</a><a class="buy" href="https://t.me/MajRoll_bot">Бот с программой</a></nav>
 </header>
 <div id="bar"><div id="state" role="status">Загружаю игры…</div><div id="online" hidden></div></div>
-<main></main>
-<p class="note">Игры присылает MajRoll у тех, кто сейчас играет. Наведите на игру или нажмите на неё, чтобы увидеть число подтверждений. Прошлые игры не предсказывают следующие.</p>
-<div id="about">
-<h2>Всё колесо рулетки на одном экране</h2>
-<p>MajRoll для Windows показывает колесо целиком, ведёт историю игр и раскладывает выбранную сумму по цветам. Ставки вы делаете сами.</p>
-<div class="go"><a class="buy" href="https://t.me/MajRoll_bot">Купить в Telegram-боте</a><a href="https://t.me/MajRoll">Новости в канале</a></div>
-<p class="soft">Выигрыш не гарантирован.</p>
+<main>
+<div id="pick" role="group" aria-label="Проект"></div>
+<div id="servers" role="group" aria-label="Сервер"></div>
+<div id="now"></div>
+<ol id="ribbon" aria-label="Последние игры, новые слева"></ol>
+<div id="charts"></div>
+</main>
+<p class="note">Игры присылает MajRoll у тех, кто сейчас смотрит рулетку. Пустое место означает игру, которую никто не прислал. Наведите на цвет или нажмите на него, чтобы увидеть число подтверждений. Прошлые игры не предсказывают следующие.</p>
 </div>
+<section id="mini">
+<div class="wrap">
+<h2>MajRoll Mini</h2>
+<p class="lead">Колесо с нейросетями прямо в Telegram. Ничего устанавливать не нужно, работает и с телефона.</p>
+<div class="story">
+<div class="shots">
+<img class="on" src="img/mini-start.webp" width="1080" height="608" alt="Стартовый экран MajRoll Mini с колесом">
+<img src="img/mini-halves.webp" width="1080" height="996" loading="lazy" alt="Карточка Mini: шансы четырёх цветов и половин колеса">
+<img src="img/mini-hunter.webp" width="1080" height="996" loading="lazy" alt="Карточка Mini в режиме «Ловец 10X»">
+<img src="img/mini-safe.webp" width="1080" height="996" loading="lazy" alt="Карточка Mini с советом: 60 фишек на белый и 40 на красный">
 </div>
+<ol class="steps">
+<li class="on"><h3>Вы вводите выпавшие цвета</h3><p>Выбираете проект и нажимаете кнопки цветов в чате. Нужно хотя бы 10 последних игр, Mini запомнит до 100.</p></li>
+<li><h3>Две нейросети смотрят на историю</h3><p>Одна оценивает шансы всех четырёх цветов. Вторая следит только за 10X. Они видят последние 64 цвета, а учились на 359 настоящих играх.</p></li>
+<li><h3>Вы выбираете режим</h3><p>«Безопасный» закрывает два или три цвета. «4 половины» сравнивает части колеса. «Ловец 10X» ждёт, когда оценка жёлтого выше обычной.</p></li>
+<li><h3>Приходит карточка с советом</h3><p>На колесе видно нужную зону, рядом написано, на какие поля и сколько фишек положить. Если сигнал слабый, Mini предложит пропустить игру.</p></li>
+</ol>
+</div>
+<div class="go"><a class="buy" href="https://t.me/MajRoll_bot">Открыть MajRoll Mini</a><span>В боте отправьте команду <b>/mini</b></span></div>
+<p class="soft">Mini не знает следующий цвет заранее. Это развлечение без гарантии выигрыша.</p>
+</div>
+</section>
+<footer class="wrap"><p><b>Программа MajRoll для Windows</b> сама видит номер и цвет в окне рулетки и ведёт историю за вас. <a href="https://t.me/MajRoll_bot">Бот с программой</a></p></footer>
 <div id="tip" role="tooltip" hidden></div>
 <script src="config.js"></script>
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>

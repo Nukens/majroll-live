@@ -1,155 +1,161 @@
+import {ROUND, FRESH, WHEEL, clean, sameWheel, join, split, slots, stats} from './model.js?v=8';
+
 const PROJECTS = {M: 'Majestic', O: 'Россия Онлайн', G: 'GTA5RP'};
 const TITLES = {S: 'Majestic и Россия Онлайн', ...PROJECTS};
 const X = {W: '2X', R: '3X', G: '5X', Y: '10X'}, NAME = {W: 'белый', R: 'красный', G: 'зелёный', Y: 'жёлтый'};
-const LIMIT = 150, PAGE = 15, QUIET = 180000;
+const LIMIT = 250;
 const params = new URLSearchParams(location.search), local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const DB = (local && params.get('db')) || window.LIVE_FEED_DB, NS = local && params.get('ns');
-const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const state = (cls, text) => { const s = document.getElementById('state'); s.className = cls; s.textContent = text; };
+const by = id => document.getElementById(id);
+const $ = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e; };
+const state = (cls, text) => { by('state').className = cls; by('state').textContent = text; };
 const url = (path, query = '') => `${DB}/${path}.json?${query}${NS ? '&ns=' + NS : ''}`;
-const boards = {};
-
-for (const [id, title] of Object.entries(TITLES)) {
-  const box = $('section'), last = $('div', 'last'), tabs = $('div', 'tabs'), counts = $('div', 'counts'), list = $('ol'), more = $('button', 'more', 'Показать ещё');
-  box.setAttribute('aria-label', title); more.type = 'button'; more.hidden = true;
-  box.append($('h2', '', title), last, tabs, counts, list, more);
-  document.querySelector('main').append(box);
-  const b = boards[id] = {box, last, tabs, counts, list, more, shown: PAGE, pick: null, seen: new Set(), ready: false, lanes: []};
-  more.onclick = () => { b.shown += 30; draw(id); };
-}
-
-// One project has several servers, each counting games on its own. Numbers that
-// continue each other belong to one wheel.
-function split(games) {
-  const lanes = [];
-  for (const g of games) {            // newest first
-    const lane = lanes.find(l => { const p = l.at(-1), d = p.n - g.n; return d >= 0 && d <= 40 + (p.t - g.t) / 15000; });
-    if (!lane) lanes.push([g]);
-    else if (lane.at(-1).n !== g.n) lane.push(g);
-  }
-  return lanes;
-}
-const clean = (id, raw) => Object.values(raw || {}).map(g => ({...g, p: id})).filter(g => g && X[g.c] && Number.isFinite(g.n) && Number.isFinite(g.t)).sort((a, b) => b.t - a.t || b.n - a.n);
 const plural = (n, one, few, many) => n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+const games = n => `${n.toLocaleString('ru')} ${plural(n, 'игра', 'игры', 'игр')}`;
 const clock = t => new Date(t).toLocaleTimeString('ru', {hour: '2-digit', minute: '2-digit'});
 const day = t => new Date(t).toLocaleDateString('ru', {day: 'numeric', month: 'long'});
 const when = t => day(t) === day(Date.now()) ? clock(t) : `${day(t)}, ${clock(t)}`;
-const square = g => $('span', 'x c-' + g.c, X[g.c]);
-const gap = text => $('li', 'gap', text);
 
-// Majestic and Russia Online seem to turn one wheel. The page joins them only
-// on proof: the same number, the same minute and the same colour many times.
-const games = {M: [], O: [], G: []}, NEED = 10;
-const remembered = () => { try { return Date.now() - localStorage.oneWheel < 7 * 86400000; } catch { return false; } };
-let one = remembered();
-function compare() {
-  const other = new Map(games.O.map(g => [g.n, g]));
-  const pairs = games.M.map(g => [g, other.get(g.n)]).filter(([a, b]) => b && Math.abs(a.t - b.t) < QUIET);
-  const same = pairs.filter(([a, b]) => a.c === b.c).length;
-  if (pairs.length >= NEED) one = same / pairs.length >= .9;
-  else if (pairs.length >= 4 && same / pairs.length < .6) one = false;
-  try { one ? pairs.length >= NEED && (localStorage.oneWheel = Date.now()) : localStorage.removeItem('oneWheel'); } catch { /* private mode */ }
-}
-function joined() {
-  const all = [];
-  for (const g of [...games.M, ...games.O].sort((a, b) => b.t - a.t || b.n - a.n)) {
-    const twin = all.findLast(x => x.n === g.n && x.t - g.t < QUIET);
-    if (!twin) all.push({...g, also: []});
-    else if (twin.p !== g.p && twin.c === g.c) twin.also.push(g);
-  }
-  return all;
-}
-function feed(id, raw) {
-  games[id] = clean(id, raw);
-  if (id === 'G') { boards.G.lanes = split(games.G); return draw('G'); }
-  const before = one; compare();
-  if (one) { boards.S.lanes = split(joined()); draw('S'); }
-  if (!one || before !== one) for (const p of 'MO') { boards[p].lanes = split(games[p]); draw(p); }
-  arrange();
-}
-function arrange() {
-  const visible = one ? ['S', 'G'] : ['M', 'O', 'G'];
-  document.querySelector('main').classList.toggle('two', one);
-  for (const id of Object.keys(boards)) {
-    const box = boards[id].box; box.hidden = !visible.includes(id);
-    box.classList.toggle('first', id === visible[0]); box.classList.toggle('end', id === visible.at(-1));
-  }
-}
-arrange();
+const raw = {M: [], O: [], G: []}, came = new Set(), seen = new Set(), chosen = {};
+let one = true, project = location.hash === '#gta5rp' ? 'G' : 'S', byHand = !!location.hash.match(/gta5rp/), sign = '';
 
-function draw(id) {
-  const b = boards[id];
-  const lanes = b.lanes; b.loaded = true;
-  const focused = b.list.contains(document.activeElement) && document.activeElement.dataset.key;
-  for (const e of [b.last, b.tabs, b.counts, b.list]) e.replaceChildren();
-  b.counts.hidden = !lanes.length; b.more.hidden = true;
-  if (!lanes.length) { b.last.append($('span', 'sub', 'Пока не было ни одной записи')); b.ready = true; return; }
-  // Keep the chosen wheel while its numbers grow.
-  let lane = lanes.find(l => l.some(g => g.n === b.pick)) || lanes[0];
-  // Nobody chose by hand and this wheel went quiet: show the active one.
-  if (!b.manual && lanes[0][0].t - lane[0].t > 600000) lane = lanes[0];
-  const top = lane[0]; b.pick = top.n;
-  const text = $('div'); text.append($('strong', '', '#' + top.n), $('span', 'sub', when(top.t)));
-  b.last.append(square(top), text);
-  if (lanes.length > 1) for (const l of lanes.slice(0, 6)) {
-    const t = $('button', '', `Счёт #${l[0].n}`); t.type = 'button'; t.title = 'Отдельный сервер со своим счётом игр';
-    t.setAttribute('aria-pressed', l === lane); t.onclick = () => { b.pick = l[0].n; b.manual = true; b.shown = PAGE; draw(id); }; b.tabs.append(t);
-  }
-  for (const c of 'WRGY') {
-    const n = lane.filter(g => g.c === c).length; if (!n) continue;
-    const part = $('span', 'x c-' + c, n); part.style.flex = n; part.title = `${X[c]}: ${n} из ${lane.length} последних записей`; b.counts.append(part);
-  }
-  const silent = Date.now() - top.t;
-  if (silent > QUIET) b.list.append(gap(`С ${when(top.t)} не было ни одной записи`));
-  lane.slice(0, b.shown).forEach((g, i) => {
-    const key = `${g.n}_${g.d}`, li = $('li', b.ready && !b.seen.has(key) ? 'new' : ''), row = $('button', 'row'), at = $('time', '', clock(g.t));
-    row.type = 'button'; row.dataset.key = key; row.dataset.p = id; row.dataset.c = g.c; row.dataset.from = [g, ...(g.also || [])].map(x => `${x.p}/${x.n}_${x.d}`).join(' '); at.dateTime = new Date(g.t).toISOString();
-    row.append(square(g), $('span', '', '#' + g.n), at); li.append(row); b.list.append(li);
-    if (focused === key) row.focus({preventScroll: true});
-    const next = lane[i + 1]; if (!next) return;
-    const lost = g.n - next.n - 1;
-    if (g.t - next.t > QUIET) b.list.append(gap(`С ${when(next.t)} до ${when(g.t)} не было ни одной записи`));
-    else if (lost > 1) b.list.append(gap(`Нет записей о ${lost} ${plural(lost, 'номере', 'номерах', 'номерах')}`));
+function feed(id, value) {
+  raw[id] = clean(id, value); came.add(id);
+  one = sameWheel(raw.M, raw.O).one;
+  if (came.size < 3) return;
+  if (!one && project === 'S') project = 'M';
+  if (one && (project === 'M' || project === 'O')) project = 'S';
+  // Open the project where games are coming right now.
+  if (!byHand) { const t = p => (p === 'S' ? Math.max(raw.M[0]?.t || 0, raw.O[0]?.t || 0) : raw[p][0]?.t || 0); if (one) project = t('G') > t('S') ? 'G' : 'S'; }
+  draw(true);
+}
+
+function lane() {
+  const lanes = split(project === 'S' ? join(raw.M, raw.O) : raw[project]);
+  const c = chosen[project];
+  let l = c && lanes.find(l => l.list.some(g => g.n === c.n));
+  if (l && !c.hand && lanes[0].list[0].t - l.list[0].t > 120000) l = null;
+  l ||= lanes[0];
+  if (l) chosen[project] = {n: l.list[0].n, hand: !!(c && c.hand && l.list.some(g => g.n === c.n))};
+  return [lanes, l];
+}
+
+function draw(force) {
+  if (came.size < 3) return;
+  const now = Date.now(), [lanes, l] = lane(), age = l ? now - l.list[0].t : Infinity;
+  if (l && age < FRESH) countdown(age);
+  // Redraw only when something changed: a game, a choice or one more silent round.
+  const next = [project, one, l?.list[0].n, l?.list.length, lanes.length, age < FRESH, l && Math.floor((age - 20000) / ROUND)].join();
+  if (!force && next === sign) return;
+  sign = next;
+
+  by('pick').replaceChildren(...(one ? ['S', 'G'] : ['M', 'O', 'G']).map(p => {
+    const b = $('button', '', TITLES[p]); b.type = 'button'; b.setAttribute('aria-pressed', p === project);
+    b.onclick = () => { project = p; byHand = true; history.replaceState(null, '', p === 'G' ? '#gta5rp' : location.pathname + location.search); hide(); draw(true); };
+    return b;
+  }));
+  by('servers').replaceChildren(...(lanes.length > 1 ? ['Серверы:', ...lanes.slice(0, 6).map(x => {
+    const b = $('button', '', '#' + x.list[0].n); b.type = 'button'; b.title = 'У каждого сервера свой счёт игр'; b.setAttribute('aria-pressed', x === l);
+    b.onclick = () => { chosen[project] = {n: x.list[0].n, hand: true}; hide(); draw(true); }; return b;
+  })] : []));
+  drawNow(l, age); drawRibbon(l, now); drawCharts(l, now);
+}
+
+function drawNow(l, age) {
+  const top = l?.list[0];
+  if (top && age < FRESH) {
+    const bar = $('div', 'left', $('i'));
+    by('now').replaceChildren($('div', 'big c-' + top.c, X[top.c]), $('div', '', $('strong', '', '#' + top.n), $('p', '', `${NAME[top.c]}, ${clock(top.t)}. Ждём следующую игру`), bar));
+    countdown(age);
+  } else by('now').replaceChildren($('div', 'big none', 'Нет данных'), $('div', '', $('strong', '', top ? 'Сейчас никто не присылает игры' : 'Пока не было ни одной записи'),
+    $('p', '', top ? `Последняя известная игра: #${top.n}, ${when(top.t)}. Новая появится здесь сама.` : 'Первая игра появится здесь сама.')));
+}
+const countdown = age => { const i = document.querySelector('#now .left i'); if (i) i.style.transform = `scaleX(${Math.max(0, 1 - age / ROUND)})`; };
+
+function drawRibbon(l, now) {
+  const focus = document.activeElement?.dataset?.key;
+  by('ribbon').hidden = !l;
+  by('ribbon').replaceChildren(...(l ? slots(l, now) : []).slice(0, 160).map(s => {
+    if (s.gap) { const e = $('li', 'gap', $('b', '', (s.guess ? 'около ' : '') + games(s.gap)), `без записей, ${when(s.from)}–${s.guess ? 'сейчас' : clock(s.until)}`); return e; }
+    if (s.empty) { const e = $('div', 'cell none', $('span'), $('small', '', s.guess ? 'ждём' : s.empty)); e.title = s.guess ? 'Данных ещё нет' : `#${s.empty}: никто не прислал`; return $('li', '', e); }
+    const g = s.game, key = `${g.n}_${g.d}`, b = $('button', 'cell', $('span', 'c-' + g.c, X[g.c]), $('small', '', g.n));
+    b.type = 'button'; Object.assign(b.dataset, {key, c: g.c, t: g.t, from: [g, ...(g.also || [])].map(x => `${x.p}/${x.n}_${x.d}`).join(' ')});
+    b.setAttribute('aria-label', `Игра ${g.n}, ${X[g.c]}, ${when(g.t)}`);
+    const li = $('li', seen.size && !seen.has(project + key) ? 'new' : '', b); return li;
+  }));
+  for (const b of by('ribbon').querySelectorAll('button')) { seen.add(project + b.dataset.key); if (b.dataset.key === focus) b.focus({preventScroll: true}); }
+}
+
+const block = (title, sub, ...body) => $('div', '', $('h2', '', title), $('p', 'sub', sub), ...body);
+const note = (e, text) => { e.dataset.tip = text; return e; };
+function drawCharts(l, now) {
+  by('charts').hidden = !l; if (!l) return;
+  const s = stats(l, now), pct = v => Math.round(v * 100);
+  const top = Math.max(.5, ...'WRGY'.split('').map(c => s.count[c] / s.total));
+  const share = 'WRGY'.split('').map(c => {
+    const v = s.count[c] / s.total, w = WHEEL[c] / 20, bar = $('i', 'c-' + c), mark = $('u');
+    bar.style.width = v / top * 100 + '%'; mark.style.left = `calc(${w / top * 100}% - 1px)`;
+    return note($('div', 'share', $('span', 'x c-' + c, X[c]), $('div', 'track', bar, mark), $('em', '', $('b', '', pct(v) + '%'), ` / ${pct(w)}%`)), `${X[c]}: ${s.count[c]} из ${s.total}. На колесе ${WHEEL[c]} из 20 секторов, это ${pct(w)}%`);
   });
-  lane.forEach(g => b.seen.add(`${g.n}_${g.d}`));
-  b.more.hidden = lane.length <= b.shown; b.ready = true;
+  const fact = (name, value, small) => $('div', '', $('dt', '', name), $('dd', '', value, small ? $('small', '', ' ' + small) : null));
+  const ago = c => s.since[c] == null ? ['не было', ''] : s.since[c] === 0 ? ['только что', ''] : [String(s.since[c]), plural(s.since[c], 'игру назад', 'игры назад', 'игр назад')];
+  const facts = $('dl', 'facts', fact('Последний 10X', ...ago('Y')), fact('Последний 5X', ...ago('G')),
+    fact('Самая длинная серия', `${s.best.n} × ${X[s.best.c]}`, 'подряд'), fact('Записано за час', String(s.hour), `из ${s.hourMax} игр`));
+  const tens = s.tens.slice(-20), longest = Math.max(1, ...s.pauses.map(p => p.n)), pauses = s.pauses.slice(-24);
+  const cols = (items, make) => $('div', 'cols', ...items.map(make));
+  const col = (label, text, ...parts) => { const b = $('button', '', ...parts); b.type = 'button'; b.setAttribute('aria-label', text); return note(b, text); };
+  by('charts').replaceChildren(
+    block('Как часто выпадал цвет', `${games(s.total)} из ленты. Белая риска показывает долю цвета на колесе.`, ...share),
+    block('Что сейчас в ленте', 'Считаются только записанные игры.', facts),
+    block('Цвета по десяткам игр', 'Один столбик — десять записанных игр. Свежие справа.', ...(tens.length > 1 ? [
+      cols(tens, t => col('', `С #${t.from.n} по #${t.to.n}: ` + 'WRGY'.split('').filter(c => t.c[c]).map(c => `${X[c]} — ${t.c[c]}`).join(', '), ...'YGRW'.split('').filter(c => t.c[c]).map(c => { const i = $('i', 'c-' + c); i.style.height = t.c[c] * 10 + '%'; return i; }))),
+      $('div', 'axis', $('span', '', clock(tens[0].from.t)), $('span', '', clock(tens.at(-1).to.t))),
+      $('div', 'legend', ...'WRGY'.split('').map(c => $('span', '', $('i', 'c-' + c), X[c])))] : [$('p', 'wait', `Нужно 20 игр, записано ${s.total}. График появится сам.`)])),
+    block('Паузы между 10X', `Сколько записанных игр прошло от одного 10X до другого.`, ...(pauses.length > 1 ? [
+      cols(pauses, p => { const i = $('i', 'c-Y'); i.style.height = Math.max(2, p.n / longest * 100) + '%'; return col('', `Перед 10X в игре #${p.until.n} прошло ${games(p.n)} без 10X`, i); }),
+      $('div', 'axis', $('span', '', `самая длинная: ${longest}`), $('span', '', `обычно: ${[...s.pauses].map(p => p.n).sort((a, b) => a - b)[Math.floor(s.pauses.length / 2)]}`))] : [$('p', 'wait', 'Нужно хотя бы три 10X в ленте. График появится сам.')])));
 }
-setInterval(() => Object.keys(boards).forEach(id => boards[id].loaded && draw(id)), 30000);
+setInterval(() => document.hidden || draw(), 1000);
+document.addEventListener('visibilitychange', () => document.hidden || draw());
 
 // The number of confirmations is asked only for the game under the pointer.
-const tip = document.getElementById('tip'); let shown = null, wait = 0;
-function place(row) {
-  const r = row.getBoundingClientRect(), t = tip.getBoundingClientRect();
-  tip.style.left = Math.max(8, Math.min(r.left + 60, innerWidth - t.width - 8)) + 'px';
-  tip.style.top = (r.top - t.height - 6 > 8 ? r.top - t.height - 6 : r.bottom + 6) + 'px';
+const tip = by('tip'); let shown = null, wait = 0;
+function place(e) {
+  const r = e.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(r.left + r.width / 2 - t.width / 2, innerWidth - t.width - 8)) + 'px';
+  tip.style.top = (r.top - t.height - 8 > 8 ? r.top - t.height - 8 : r.bottom + 8) + 'px';
 }
-function show(row) {
-  if (shown === row.dataset.p + row.dataset.key) return;
-  const {p, key, c} = row.dataset, id = shown = p + key;
-  clearTimeout(wait);
+function show(e) {
+  const id = e.dataset.tip || e.dataset.key;
+  if (shown === id) return;
+  shown = id; clearTimeout(wait);
+  const fill = (...kids) => { if (shown !== id) return; tip.replaceChildren(...kids); tip.hidden = false; place(e.isConnected ? e : document.querySelector(`[data-key="${id}"]`) || e); };
+  if (e.dataset.tip) return fill(id);
+  const {key, c, t, from} = e.dataset, head = `#${key.split('_')[0]}, ${X[c]} ${NAME[c]}, ${when(+t)}`;
   wait = setTimeout(async () => {
-    const head = `${TITLES[p]}, #${key.split('_')[0]}, ${X[c]} ${NAME[c]}`;
-    const fill = text => { if (shown !== id) return; tip.replaceChildren($('b', '', head), text); tip.hidden = false; place(document.querySelector(`.row[data-p="${p}"][data-key="${key}"]`) || row); };
-    fill('Считаю подтверждения…');
+    fill($('b', '', head), 'Считаю подтверждения…');
     try {
-      const parts = await Promise.all(row.dataset.from.split(' ').map(async path => {
+      const parts = await Promise.all(from.split(' ').map(async path => {
         const r = await fetch(url('votes/' + path)); if (!r.ok) throw 0;
         return [PROJECTS[path[0]], 1 + (Number(await r.json()) || 0)];
       }));
       const n = parts.reduce((sum, [, k]) => sum + k, 0);
-      const who = p === 'S' ? ` (${parts.map(([name, k]) => `${name}: ${k}`).join(', ')})` : '';
-      fill((n === 1 ? 'Прислал 1 игрок' : `Одинаково прислали ${n} ${plural(n, 'игрок', 'игрока', 'игроков')}`) + who);
-    } catch { fill('Не удалось узнать число подтверждений'); }
+      fill($('b', '', head), (n === 1 ? 'Прислал 1 игрок' : `Одинаково прислали ${n} ${plural(n, 'игрок', 'игрока', 'игроков')}`) + ` (${parts.map(([name, k]) => `${name}: ${k}`).join(', ')})`);
+    } catch { fill($('b', '', head), 'Не удалось узнать число подтверждений'); }
   }, 150);
 }
 const hide = () => { clearTimeout(wait); shown = null; tip.hidden = true; };
-const rowOf = e => e.target.closest?.('.row');
-document.addEventListener('pointerover', e => { const r = rowOf(e); r ? show(r) : hide(); });
-document.addEventListener('focusin', e => { const r = rowOf(e); if (r) show(r); });
-document.addEventListener('click', e => { const r = rowOf(e); r ? show(r) : hide(); });
+const target = e => e.target.closest?.('[data-key],[data-tip]');
+for (const name of ['pointerover', 'click']) document.addEventListener(name, e => { const r = target(e); r ? show(r) : hide(); });
+document.addEventListener('focusin', e => { const r = target(e); if (r) show(r); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
-document.addEventListener('scroll', hide, {passive: true});
+document.addEventListener('scroll', hide, {passive: true, capture: true});
 document.documentElement.addEventListener('pointerleave', hide);
+
+// MajRoll Mini: the picture follows the step in the middle of the screen.
+const steps = [...document.querySelectorAll('.steps li')], shots = [...document.querySelectorAll('.shots img')];
+const watch = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { const i = steps.indexOf(e.target); steps.forEach((s, k) => s.classList.toggle('on', k === i)); shots.forEach((s, k) => s.classList.toggle('on', k === i)); } }, {rootMargin: innerWidth > 860 ? '-50% 0px -50% 0px' : '-72% 0px -28% 0px'});
+steps.forEach(s => watch.observe(s));
 
 // Free plan: 100 live connections. Everybody above that asks every 15 seconds.
 let polling = 0, fetched = 0;
