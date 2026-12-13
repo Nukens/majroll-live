@@ -98,14 +98,14 @@ function drawCharts(l, now) {
     return note($('div', 'share', $('span', 'x c-' + c, X[c]), $('div', 'track', bar, mark), $('em', '', $('b', '', pct(v) + '%'), ` / ${pct(w)}%`)), `${X[c]}: ${s.count[c]} из ${s.total}. На колесе ${WHEEL[c]} из 20 секторов, это ${pct(w)}%`);
   });
   const fact = (name, value, small) => $('div', '', $('dt', '', name), $('dd', '', value, small ? $('small', '', ' ' + small) : null));
-  const ago = c => s.since[c] == null ? ['не было', ''] : s.since[c] === 0 ? ['только что', ''] : [String(s.since[c]), plural(s.since[c], 'игру назад', 'игры назад', 'игр назад')];
+  const ago = c => s.since[c] == null ? ['не было', ''] : now - l.list[0].t > 600000 ? [when(l.list[s.since[c]].t), ''] : s.since[c] === 0 ? ['в последней игре', ''] : [String(s.since[c]), plural(s.since[c], 'игру назад', 'игры назад', 'игр назад')];
   const facts = $('dl', 'facts', fact('Последний 10X', ...ago('Y')), fact('Последний 5X', ...ago('G')),
-    fact('Самая длинная серия', `${s.best.n} × ${X[s.best.c]}`, 'подряд'), fact('Записано за час', String(s.hour), `из ${s.hourMax} игр`));
+    fact('Самая длинная серия', s.best.n > 1 ? `${s.best.n} × ${X[s.best.c]}` : 'нет', s.best.n > 1 ? 'подряд' : ''), fact('Записано за час', String(s.hour), `из ${s.hourMax} игр`));
   const tens = s.tens.slice(-20), longest = Math.max(1, ...s.pauses.map(p => p.n)), pauses = s.pauses.slice(-24);
   const cols = (items, make) => $('div', 'cols', ...items.map(make));
   const col = (label, text, ...parts) => { const b = $('button', '', ...parts); b.type = 'button'; b.setAttribute('aria-label', text); return note(b, text); };
   by('charts').replaceChildren(
-    block('Как часто выпадал цвет', `${games(s.total)} из ленты. Белая риска показывает долю цвета на колесе.`, ...share),
+    block('Как часто выпадал цвет', `${games(s.total)} из ленты. Белая риска показывает долю цвета на колесе.`, ...(s.total < 10 ? [$('p', 'wait', `Нужно 10 игр, записано ${s.total}. График появится сам.`)] : share)),
     block('Что сейчас в ленте', 'Считаются только записанные игры.', facts),
     block('Цвета по десяткам игр', 'Один столбик — десять записанных игр. Свежие справа.', ...(tens.length > 1 ? [
       cols(tens, t => col('', `С #${t.from.n} по #${t.to.n}: ` + 'WRGY'.split('').filter(c => t.c[c]).map(c => `${X[c]} — ${t.c[c]}`).join(', '), ...'YGRW'.split('').filter(c => t.c[c]).map(c => { const i = $('i', 'c-' + c); i.style.height = t.c[c] * 10 + '%'; return i; }))),
