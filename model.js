@@ -51,6 +51,12 @@ export function split(games) {
   }).sort((a, b) => b.list[0].t - a.list[0].t);
 }
 
+// Project-wide history. Numbering can restart, but that does not create a server.
+export function shared(list) { return list.length ? {list, step:stepOf(list)} : null; }
+function distance(a,b,step) {
+  const d = (a.n-b.n)/step;
+  return Number.isInteger(d) && d > 0 && d <= 8 + 2.4*(a.t-b.t)/ROUND ? d : null;
+}
 // The ribbon follows numbers: a game nobody saw keeps its own empty place,
 // a long silence becomes one mark with the count. Newest first.
 // Timing only affects the leading empty cells. Closed intervals use recorded numbers.
@@ -59,8 +65,13 @@ export function preview(lane, now, size = 12) {
   const cells = Array(size).fill(null);
   if (!lane) return cells;
   const {list, step} = lane, offset = elapsedRounds(now - list[0].t);
-  for (const g of list) {
-    const index = offset + (list[0].n - g.n) / step;
+  let index = offset;
+  for (const [i,g] of list.entries()) {
+    if (i) {
+      const delta = distance(list[i-1],g,step);
+      if (!delta) break;
+      index += delta;
+    }
     if (index >= size) break;
     if (Number.isInteger(index)) cells[index] = g.c;
   }
@@ -77,7 +88,11 @@ export function slots({step, list}, now, most = 8) {
   list.forEach((g, i) => {
     out.push({game: g});
     const next = list[i + 1];
-    if (next) empty(Math.round((g.n - next.n) / step) - 1, next.t, g.t, g.n - step, false);
+    if (next) {
+      const d = distance(g,next,step);
+      if (d) empty(d - 1, next.t, g.t, g.n - step, false);
+      else out.push({boundary:true});
+    }
   });
   return out;
 }

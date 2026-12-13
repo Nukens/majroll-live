@@ -1,4 +1,4 @@
-import {ROUND, FRESH, preview, elapsedRounds, WHEEL, clean, split, slots, stats} from './model.js?v=11';
+import {ROUND, FRESH, preview, elapsedRounds, WHEEL, clean, shared, slots, stats} from './model.js?v=12';
 
 const PROJECTS = {M: 'Majestic RP', O: 'Россия Онлайн', G: 'GTA5RP'};
 const hashes = {M:'#majestic', O:'#russia', G:'#gta5rp'};
@@ -16,18 +16,19 @@ const clock = t => new Date(t).toLocaleTimeString('ru', {hour: '2-digit', minute
 const day = t => new Date(t).toLocaleDateString('ru', {day: 'numeric', month: 'long'});
 const when = t => day(t) === day(Date.now()) ? clock(t) : `${day(t)}, ${clock(t)}`;
 
-const raw = {M: [], O: [], G: []}, came = new Set(), seen = new Set(), chosen = {};
+const raw = {M: [], O: [], G: []}, came = new Set(), seen = new Set();
 const fromHash = () => Object.keys(hashes).find(id => hashes[id] === location.hash);
 let project = fromHash() || 'M', sign = '';
 function select(id) {
   project = id;
+  by("ribbon").scrollLeft = 0;
   hide();
   draw(true);
 }
 window.addEventListener('hashchange', () => { if (fromHash()) select(fromHash()); });
 
 // One permanent control per Firebase source, even when two streams coincide.
-const tabs = {}, groups = {M:[], O:[], G:[]};
+const tabs = {}, groups = {};
 for (const [id, name] of Object.entries(PROJECTS)) {
   const strip = $('span', 'strip');
   strip.setAttribute('aria-hidden', 'true');
@@ -45,7 +46,7 @@ let tabTick;
 function paintTabs() {
   for (const [id, {button, label, strip}] of Object.entries(tabs)) {
     button.setAttribute('aria-pressed', id === project);
-    const selected = lane(id)[1], top = selected?.list[0];
+    const selected = groups[id], top = selected?.list[0];
     label.textContent = top ? when(top.t) : came.has(id) ? 'Нет записей' : 'Загрузка…';
     strip.replaceChildren(...preview(selected, Date.now()).map(c =>
       $('i', c ? 'c-' + c : 'blank')));
@@ -53,48 +54,44 @@ function paintTabs() {
 }
 paintTabs();
 function feed(id, value) {
-  raw[id] = clean(id, value);
-  groups[id] = split(raw[id]);
+  const fresh = clean(id, value).slice(0,LIMIT);
+  if (came.has(id) && fresh.length === raw[id].length && fresh.every((g,i) => g.t === raw[id][i].t && g.n === raw[id][i].n && g.c === raw[id][i].c)) return;
+  raw[id] = fresh;
+  groups[id] = shared(raw[id]);
   came.add(id);
-  draw(true);
-}
-
-function lane(id = project) {
-  const lanes = groups[id];
-  const c = chosen[id];
-  let l = c && lanes.find(l => l.list.some(g => g.n === c.n));
-  if (l && !c.hand && lanes[0].list[0].t - l.list[0].t > 120000) l = null;
-  l ||= lanes[0];
-  if (l) chosen[id] = {n: l.list[0].n, hand: !!(c && c.hand && l.list.some(g => g.n === c.n))};
-  return [lanes, l];
+  if (project === id) draw(true); else paintTabs();
 }
 
 function draw(force) {
   const tick = Object.keys(tabs).map(id => {
-    const g = lane(id)[1]?.list[0];
+    const g = groups[id]?.list[0];
     return g && Math.min(12, elapsedRounds(Date.now() - g.t));
   }).join();
   if (tick !== tabTick) { tabTick = tick; paintTabs(); }
   if (!came.has(project)) {
     paintTabs();
+    waiting?.controller.abort(); waiting = null; lastStats = '';
+    by('download').disabled = true; by('coverage').textContent = ''; by('retry').hidden = true;
     by('now').textContent = 'Ждём данные проекта…';
-    for (const id of ['servers','ribbon','charts']) by(id).replaceChildren();
+    for (const id of ['ribbon','charts']) by(id).replaceChildren();
     return;
   }
-  const now = Date.now(), [lanes, l] = lane(), age = l ? now - l.list[0].t : Infinity;
+  const now = Date.now(), l = groups[project], age = l ? now - l.list[0].t : Infinity;
   if (l && age < FRESH) countdown(age);
   // Redraw only when something changed: a game, a choice or one more silent round.
-  const next = [project, l?.list[0].n, l?.list.length, lanes.length, age < FRESH, l && elapsedRounds(age)].join();
+  const next = [project, l?.list[0].n, l?.list.length, Math.floor(now/15000), age < FRESH, l && elapsedRounds(age)].join();
   if (!force && next === sign) return;
   sign = next;
 
   paintTabs();
-  by('servers').replaceChildren(...(lanes.length > 1 ? ['Серверы:', ...lanes.slice(0, 6).map(x => {
-    const b = $('button', '', '#' + x.list[0].n); b.type = 'button'; b.title = 'У каждого сервера свой счёт игр'; b.setAttribute('aria-pressed', x === l);
-    b.onclick = () => { chosen[project] = {n: x.list[0].n, hand: true}; hide(); draw(true); }; return b;
-  })] : []));
-  drawNow(l, age); drawRibbon(l, now); drawCharts(l, now);
+  const ribbonKey = [project, l?.list[0].t, l?.list.length, elapsedRounds(age), age < FRESH].join();
+  if (force || ribbonKey !== lastRibbon) {
+    lastRibbon = ribbonKey;
+    drawNow(l, age); drawRibbon(l, now);
+  }
+  refreshStats(now);
 }
+let lastRibbon = '';
 
 function drawNow(l, age) {
   const top = l?.list[0];
@@ -108,9 +105,13 @@ function drawNow(l, age) {
 const countdown = age => { const i = document.querySelector('#now .left i'); if (i) i.style.transform = `scaleX(${Math.max(0, 1 - age / ROUND)})`; };
 
 function drawRibbon(l, now) {
+  const rail = by('ribbon'), offset = rail.scrollLeft;
+  const anchor = offset > 4 && [...rail.querySelectorAll('button')].find(b => b.getBoundingClientRect().right > rail.getBoundingClientRect().left);
+  const x = anchor && anchor.getBoundingClientRect().left;
   const focus = document.activeElement?.dataset?.key;
   by('ribbon').hidden = !l;
   by('ribbon').replaceChildren(...(l ? slots(l, now) : []).slice(0, 160).map(s => {
+    if (s.boundary) return $('li','gap','Смена нумерации');
     if (s.gap) { const e = $('li', 'gap', $('b', '', (s.guess ? 'около ' : '') + games(s.gap)), `без записей, ${when(s.from)}–${s.guess ? 'сейчас' : clock(s.until)}`); return e; }
     if (s.empty) { const e = $('div', 'cell none', $('span'), $('small', '', s.guess ? '≈' : s.empty)); e.title = s.guess ? 'Оценка по времени, номер пока неизвестен' : `#${s.empty}: никто не прислал`; return $('li', '', e); }
     const g = s.game, key = `${g.n}_${g.d}`, b = $('button', 'cell', $('span', 'c-' + g.c, X[g.c]), $('small', '', g.n));
@@ -118,7 +119,7 @@ function drawRibbon(l, now) {
     b.setAttribute('aria-label', `Игра ${g.n}, ${X[g.c]}, ${when(g.t)}`);
     const li = $('li', seen.size && !seen.has(project + key) ? 'new' : '', b); return li;
   }));
-  for (const b of by('ribbon').querySelectorAll('button')) { seen.add(project + b.dataset.key); if (b.dataset.key === focus) b.focus({preventScroll: true}); }
+  for (const b of by('ribbon').querySelectorAll('button')) { seen.add(project + b.dataset.key); if (anchor && b.dataset.key === anchor.dataset.key) rail.scrollLeft += b.getBoundingClientRect().left - x; if (b.dataset.key === focus) b.focus({preventScroll: true}); }
 }
 
 function pending(label) {
@@ -146,14 +147,22 @@ function drawCharts(l, now) {
   const fact = (name, value, small) => $('div', '', $('dt', '', name), $('dd', '', value, small ? $('small', '', ' ' + small) : null));
   const ago = c => s.since[c] == null ? ['не было', ''] : now - l.list[0].t > 600000 ? [when(l.list[s.since[c]].t), ''] : s.since[c] === 0 ? ['в последней игре', ''] : [String(s.since[c]), plural(s.since[c], 'игру назад', 'игры назад', 'игр назад')];
   const facts = $('dl', 'facts', fact('Последний 10X', ...ago('Y')), fact('Последний 5X', ...ago('G')),
-    fact('Самая длинная серия', s.best.n > 1 ? `${s.best.n} × ${X[s.best.c]}` : 'нет', s.best.n > 1 ? 'подряд' : ''), fact('Записано за час', String(s.hour), `из ${s.hourMax} игр`));
-  const tens = s.tens.slice(-20), longest = Math.max(1, ...s.pauses.map(p => p.n)), pauses = s.pauses.slice(-24);
-  const cols = (items, make) => $('div', 'cols', ...items.map(make));
+    fact('Самая длинная серия', s.best.n > 1 ? `${s.best.n} × ${X[s.best.c]}` : 'нет', s.best.n > 1 ? 'подряд' : ''), fact('За выбранное время', games(s.total)));
+  const tens = s.tens, longest = Math.max(1, ...s.pauses.map(p => p.n)), pauses = s.pauses;
+  const positions = new Map([...by('charts').querySelectorAll('.cols')].map(e => [e.dataset.kind,e.scrollWidth-e.clientWidth-e.scrollLeft]));
+  const cols = (items, make) => {
+    const row = $('div', 'cols', ...items.map(make));
+    row.dataset.kind = items === tens ? 'tens' : 'pauses';
+    requestAnimationFrame(() => {
+      row.scrollLeft = row.scrollWidth - row.clientWidth - (positions.get(row.dataset.kind) || 0);
+    });
+    return row;
+  };
   const col = (label, text, ...parts) => { const b = $('button', '', ...parts); b.type = 'button'; b.setAttribute('aria-label', text); return note(b, text); };
   by('charts').replaceChildren(
-    block('Как часто выпадал цвет', `${games(s.total)} из ленты. Белая риска показывает долю цвета на колесе.`, ...(s.total < 10 ? [pending(`Ещё ${games(10 - s.total)}`)] : share)),
-    block('Что сейчас в ленте', 'Считаются только записанные игры.', facts),
-    block('Цвета по десяткам игр', 'Один столбик — десять записанных игр. Свежие справа.', ...(tens.length > 1 ? [
+    block('Как часто выпадал цвет', `${games(s.total)} за период. Белая риска показывает долю цвета на колесе.`, ...(s.total < 10 ? [pending(`Ещё ${games(10 - s.total)}`)] : share)),
+    block('За выбранный период', 'Считаются только записанные игры.', facts),
+    block('Цвета по десяткам игр', 'По 10 записей, свежие справа. Неполная группа в начале периода опущена.', ...(tens.length > 1 ? [
       cols(tens, t => col('', `С #${t.from.n} по #${t.to.n}: ` + 'WRGY'.split('').filter(c => t.c[c]).map(c => `${X[c]} — ${t.c[c]}`).join(', '), ...'YGRW'.split('').filter(c => t.c[c]).map(c => { const i = $('i', 'c-' + c); i.style.height = t.c[c] * 10 + '%'; return i; }))),
       $('div', 'axis', $('span', '', clock(tens[0].from.t)), $('span', '', clock(tens.at(-1).to.t))),
       $('div', 'legend', ...'WRGY'.split('').map(c => $('span', '', $('i', 'c-' + c), X[c])))] : [pending(`Ещё ${games(20 - s.total)}`)])),
@@ -165,6 +174,111 @@ setInterval(() => document.hidden || draw(), 1000);
 document.addEventListener('visibilitychange', () => document.hidden || draw());
 
 // The number of confirmations is asked only for the game under the pointer.
+const minute = 60000;
+const localInput = t => new Date(t - new Date(t).getTimezoneOffset()*minute).toISOString().slice(0,16);
+by('start').value = localInput(Date.now()-3600000);
+by('end').value = localInput(Date.now());
+let period = 'today', custom, exported = [], lastStats = '', waiting, failed = '';
+const archive = {M:new Map(), O:new Map(), G:new Map()};
+const keyOf = g => g.n + '_' + g.d;
+const stamp = t => new Date(t).toLocaleString('ru',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+function bounds(now) {
+  const d = new Date(now); d.setHours(0,0,0,0);
+  if (period === 'today') return [+d, now];
+  if (period === 'yesterday') return [d.setDate(d.getDate()-1), new Date(now).setHours(0,0,0,0)-1];
+  if (period === 'custom') return custom;
+  return [now - Number(period)*minute, now];
+}
+function choose(p) {
+  period = p; failed = '';
+  for (const b of by('periods').children) b.setAttribute('aria-pressed', b.dataset.p === p);
+  if (came.has(project)) refreshStats(Date.now());
+}
+for (const b of by('periods').children) b.onclick = () => {
+  by('range').hidden = b.dataset.p !== 'custom';
+  if (b.dataset.p !== 'custom') choose(b.dataset.p);
+  else by('start').focus();
+};
+by('range').onsubmit = e => {
+  e.preventDefault();
+  const a = +new Date(by('start').value), b = +new Date(by('end').value);
+  if (b < a || a > Date.now() || b-a >= 7*86400000) {
+    by('end').setCustomValidity('Выберите до 7 суток. Начало должно быть в прошлом и не позже конца.');
+    by('end').reportValidity(); return;
+  }
+  custom = [a, Math.min(Date.now(),b+minute-1)]; choose('custom');
+};
+by('range').oninput = () => by('end').setCustomValidity('');
+by('retry').onclick = () => { failed = ''; refreshStats(Date.now()); };
+function refreshStats(now) {
+  const id = project, [start,end] = bounds(now), history = archive[id];
+  const query = [id,period,custom].join('/');
+  for (const g of raw[id]) history.set(keyOf(g),g);
+  const list = [...history.values()].sort((a,b)=>b.t-a.t || b.n-a.n);
+  const oldest = raw[id].at(-1)?.t;
+  const until = Math.min(end,oldest);
+  if (raw[id].length >= LIMIT) {
+    if (oldest > history.previous && raw[id].some(g => keyOf(g) === history.lastKey)) {
+      for (const interval of history.ranges || []) {
+        if (interval[1] >= history.previous) interval[1] = Math.max(interval[1],oldest);
+      }
+    }
+    history.previous = oldest;
+    history.lastKey = keyOf(raw[id][0]);
+  }
+  const covered = history.ranges?.some(([a,b]) => a <= start && b >= until);
+  const need = DB && raw[id].length >= LIMIT && until >= start && !covered;
+  const status = by('coverage'), retry = by('retry'), dl = by('download');
+  const label = stamp(start)+' — '+stamp(end)+' · местное время';
+  if (waiting && (!need || waiting.query !== query)) { waiting.controller.abort(); waiting = null; }
+  retry.hidden = true;
+  if (need) {
+    dl.disabled = true; exported = []; lastStats = '';
+    by('charts').replaceChildren();
+    retry.hidden = failed !== query;
+    status.textContent = label + (retry.hidden ? ' · Загружаем историю…' : ' · История загрузилась не полностью');
+    if (!waiting && retry.hidden) {
+      const job = waiting = {query, controller:new AbortController()};
+      older(id,start,until,job.controller.signal).catch(() => {
+        if (waiting === job) failed = query;
+      }).finally(() => {
+        if (waiting === job) { waiting = null; refreshStats(Date.now()); }
+      });
+    }
+    return;
+  }
+  exported = list.filter(g => g.t >= start && g.t <= end);
+  dl.disabled = !exported.length;
+  const text = label+' · '+(exported.length ? games(exported.length) : 'Нет записей за период');
+  if (status.textContent !== text) status.textContent = text;
+  const k = [query,exported.length,exported[0]?.t,exported.at(-1)?.t,now - exported[0]?.t > 600000,day(now)].join();
+  if (lastStats === k) return;
+  lastStats = k;
+  drawCharts(exported.length ? {list:exported,step:exported.length > 1 ? shared(exported).step : 1} : null,now);
+}
+async function older(id,start,cursor,signal) {
+  const history = archive[id];
+  const until = cursor;
+  while (cursor >= start) {
+    const r = await fetch(url('feed/'+id,'orderBy=%22t%22&limitToLast=300&startAt='+start+'&endAt='+cursor),{signal});
+    if (!r.ok) throw Error('history');
+    const page = clean(id,await r.json());
+    if (signal.aborted) return;
+    for (const g of page) history.set(keyOf(g),g);
+    if (page.length < 300 || page.at(-1).t === start) break;
+    const next = page.at(-1).t;
+    if (next >= cursor) throw Error('cursor');
+    cursor = next;
+  }
+  (history.ranges ||= []).push([start,until]);
+}
+by('download').onclick = () => {
+  const rows = exported.map(g => [PROJECTS[project],new Date(g.t).toISOString(),g.n,NAME[g.c],X[g.c]].join(';'));
+  const file = new Blob(['\ufeffПроект;Время UTC;Игра;Цвет;Множитель\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a = $('a'); a.href = URL.createObjectURL(file); a.download = 'MajRoll-'+project+'-'+period+'.csv'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+
 const tip = by('tip'); let shown = null, wait = 0;
 function place(e) {
   const r = e.getBoundingClientRect(), t = tip.getBoundingClientRect();
@@ -198,20 +312,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
 document.addEventListener('scroll', hide, {passive: true, capture: true});
 document.documentElement.addEventListener('pointerleave', hide);
 
-const rail = by('slides'), pages = [...rail.children];
-function movePage(delta) {
-  const index = Math.round(rail.scrollLeft / rail.clientWidth);
-  pages[(index + delta + pages.length) % pages.length].scrollIntoView({block:'nearest',inline:'start'});
-}
-by('prev').onclick = () => movePage(-1);
-by('next').onclick = () => movePage(1);
-rail.onkeydown = e => {
-  if (['ArrowLeft','ArrowRight'].includes(e.key)) { e.preventDefault(); movePage(e.key === 'ArrowLeft' ? -1 : 1); }
-};
-rail.onscroll = () => {
-  const i = Math.round(rail.scrollLeft / rail.clientWidth);
-  by('position').textContent = (i+1) + ' / ' + pages.length;
-};
+function openMini() { if (location.hash === '#mini') document.querySelector('#mini details').open = true; }
+openMini(); window.addEventListener('hashchange', openMini);
 for (const b of document.querySelectorAll('[data-doc]')) b.onclick = () => {
   const d = by(b.dataset.doc); d.showModal(); d.scrollTop = 0;
   d.onclick = e => { if (e.target === d) d.close(); };
