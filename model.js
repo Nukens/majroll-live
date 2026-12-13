@@ -53,13 +53,26 @@ export function split(games) {
 
 // The ribbon follows numbers: a game nobody saw keeps its own empty place,
 // a long silence becomes one mark with the count. Newest first.
+// Timing only affects the leading empty cells. Closed intervals use recorded numbers.
+export const elapsedRounds = age => Math.max(0, Math.floor(age / ROUND));
+export function preview(lane, now, size = 12) {
+  const cells = Array(size).fill(null);
+  if (!lane) return cells;
+  const {list, step} = lane, offset = elapsedRounds(now - list[0].t);
+  for (const g of list) {
+    const index = offset + (list[0].n - g.n) / step;
+    if (index >= size) break;
+    if (Number.isInteger(index)) cells[index] = g.c;
+  }
+  return cells;
+}
 export function slots({step, list}, now, most = 8) {
   const out = [], empty = (count, from, until, next, guess) => {
     if (count <= 0) return;
     if (count > most) out.push({gap: count, from, until, guess});
     else for (let i = 0; i < count; i++) out.push({empty: next - i * step, guess});
   };
-  const silent = now - list[0].t, missed = silent < FRESH ? 0 : Math.max(1, Math.floor((silent - 20000) / ROUND));
+  const silent = now - list[0].t, missed = elapsedRounds(silent);
   empty(missed, list[0].t, now, list[0].n + missed * step, true);
   list.forEach((g, i) => {
     out.push({game: g});

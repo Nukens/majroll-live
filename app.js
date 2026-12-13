@@ -1,4 +1,4 @@
-import {ROUND, FRESH, WHEEL, clean, split, slots, stats} from './model.js?v=8';
+import {ROUND, FRESH, preview, elapsedRounds, WHEEL, clean, split, slots, stats} from './model.js?v=11';
 
 const PROJECTS = {M: 'Majestic RP', O: 'Россия Онлайн', G: 'GTA5RP'};
 const hashes = {M:'#majestic', O:'#russia', G:'#gta5rp'};
@@ -27,7 +27,7 @@ function select(id) {
 window.addEventListener('hashchange', () => { if (fromHash()) select(fromHash()); });
 
 // One permanent control per Firebase source, even when two streams coincide.
-const tabs = {};
+const tabs = {}, groups = {M:[], O:[], G:[]};
 for (const [id, name] of Object.entries(PROJECTS)) {
   const strip = $('span', 'strip');
   strip.setAttribute('aria-hidden', 'true');
@@ -41,25 +41,26 @@ for (const [id, name] of Object.entries(PROJECTS)) {
   tabs[id] = {button, label, strip};
   by('pick').append(button);
 }
+let tabTick;
 function paintTabs() {
   for (const [id, {button, label, strip}] of Object.entries(tabs)) {
     button.setAttribute('aria-pressed', id === project);
-    const top = raw[id][0];
+    const selected = lane(id)[1], top = selected?.list[0];
     label.textContent = top ? when(top.t) : came.has(id) ? 'Нет записей' : 'Загрузка…';
-    const list = lane(id)[1]?.list || [];
-    strip.replaceChildren(...Array.from({length:12}, (_, i) =>
-      $('i', list[i] ? 'c-' + list[i].c : 'blank')));
+    strip.replaceChildren(...preview(selected, Date.now()).map(c =>
+      $('i', c ? 'c-' + c : 'blank')));
   }
 }
 paintTabs();
 function feed(id, value) {
   raw[id] = clean(id, value);
+  groups[id] = split(raw[id]);
   came.add(id);
   draw(true);
 }
 
 function lane(id = project) {
-  const lanes = split(raw[id]);
+  const lanes = groups[id];
   const c = chosen[id];
   let l = c && lanes.find(l => l.list.some(g => g.n === c.n));
   if (l && !c.hand && lanes[0].list[0].t - l.list[0].t > 120000) l = null;
@@ -69,6 +70,11 @@ function lane(id = project) {
 }
 
 function draw(force) {
+  const tick = Object.keys(tabs).map(id => {
+    const g = lane(id)[1]?.list[0];
+    return g && Math.min(12, elapsedRounds(Date.now() - g.t));
+  }).join();
+  if (tick !== tabTick) { tabTick = tick; paintTabs(); }
   if (!came.has(project)) {
     paintTabs();
     by('now').textContent = 'Ждём данные проекта…';
@@ -78,7 +84,7 @@ function draw(force) {
   const now = Date.now(), [lanes, l] = lane(), age = l ? now - l.list[0].t : Infinity;
   if (l && age < FRESH) countdown(age);
   // Redraw only when something changed: a game, a choice or one more silent round.
-  const next = [project, l?.list[0].n, l?.list.length, lanes.length, age < FRESH, l && Math.floor((age - 20000) / ROUND)].join();
+  const next = [project, l?.list[0].n, l?.list.length, lanes.length, age < FRESH, l && elapsedRounds(age)].join();
   if (!force && next === sign) return;
   sign = next;
 
@@ -106,7 +112,7 @@ function drawRibbon(l, now) {
   by('ribbon').hidden = !l;
   by('ribbon').replaceChildren(...(l ? slots(l, now) : []).slice(0, 160).map(s => {
     if (s.gap) { const e = $('li', 'gap', $('b', '', (s.guess ? 'около ' : '') + games(s.gap)), `без записей, ${when(s.from)}–${s.guess ? 'сейчас' : clock(s.until)}`); return e; }
-    if (s.empty) { const e = $('div', 'cell none', $('span'), $('small', '', s.guess ? 'ждём' : s.empty)); e.title = s.guess ? 'Данных ещё нет' : `#${s.empty}: никто не прислал`; return $('li', '', e); }
+    if (s.empty) { const e = $('div', 'cell none', $('span'), $('small', '', s.guess ? '≈' : s.empty)); e.title = s.guess ? 'Оценка по времени, номер пока неизвестен' : `#${s.empty}: никто не прислал`; return $('li', '', e); }
     const g = s.game, key = `${g.n}_${g.d}`, b = $('button', 'cell', $('span', 'c-' + g.c, X[g.c]), $('small', '', g.n));
     b.type = 'button'; Object.assign(b.dataset, {key, c: g.c, t: g.t, from: [g, ...(g.also || [])].map(x => `${x.p}/${x.n}_${x.d}`).join(' ')});
     b.setAttribute('aria-label', `Игра ${g.n}, ${X[g.c]}, ${when(g.t)}`);
@@ -115,10 +121,21 @@ function drawRibbon(l, now) {
   for (const b of by('ribbon').querySelectorAll('button')) { seen.add(project + b.dataset.key); if (b.dataset.key === focus) b.focus({preventScroll: true}); }
 }
 
-const block = (title, sub, ...body) => $('div', '', $('h2', '', title), $('p', 'sub', sub), ...body);
+function pending(label) {
+  const bars = $('div', 'ghost', ...[3,5,4,8,6,9,4,5,7,3,6,8,4,6,3,5,7,4].map(n => {
+    const bar = $('i'); bar.style.height = n * 10 + '%'; return bar;
+  }));
+  bars.setAttribute('aria-hidden','true');
+  return $('div', 'pending', bars, $('b', '', '?'), $('span', '', label));
+}
+const block = (title, sub, ...body) => $('div', '', $('h2', '', title), body[0]?.className === 'pending' ? null : $('p', 'sub', sub), ...body);
 const note = (e, text) => { e.dataset.tip = text; return e; };
 function drawCharts(l, now) {
-  by('charts').hidden = !l; if (!l) { by('charts').replaceChildren(); return; }
+  by('charts').hidden = false;
+  if (!l) {
+    by('charts').replaceChildren(block('Как часто выпадал цвет', '', pending('Ещё 10 игр')), block('Цвета по десяткам игр','', pending('Ещё 20 игр')), block('Паузы между 10X','', pending('Ещё 3 выпадения 10X')));
+    return;
+  }
   const s = stats(l, now), pct = v => Math.round(v * 100);
   const top = Math.max(.5, ...'WRGY'.split('').map(c => s.count[c] / s.total));
   const share = 'WRGY'.split('').map(c => {
@@ -134,15 +151,15 @@ function drawCharts(l, now) {
   const cols = (items, make) => $('div', 'cols', ...items.map(make));
   const col = (label, text, ...parts) => { const b = $('button', '', ...parts); b.type = 'button'; b.setAttribute('aria-label', text); return note(b, text); };
   by('charts').replaceChildren(
-    block('Как часто выпадал цвет', `${games(s.total)} из ленты. Белая риска показывает долю цвета на колесе.`, ...(s.total < 10 ? [$('p', 'wait', `Нужно 10 игр, записано ${s.total}. График появится сам.`)] : share)),
+    block('Как часто выпадал цвет', `${games(s.total)} из ленты. Белая риска показывает долю цвета на колесе.`, ...(s.total < 10 ? [pending(`Ещё ${games(10 - s.total)}`)] : share)),
     block('Что сейчас в ленте', 'Считаются только записанные игры.', facts),
     block('Цвета по десяткам игр', 'Один столбик — десять записанных игр. Свежие справа.', ...(tens.length > 1 ? [
       cols(tens, t => col('', `С #${t.from.n} по #${t.to.n}: ` + 'WRGY'.split('').filter(c => t.c[c]).map(c => `${X[c]} — ${t.c[c]}`).join(', '), ...'YGRW'.split('').filter(c => t.c[c]).map(c => { const i = $('i', 'c-' + c); i.style.height = t.c[c] * 10 + '%'; return i; }))),
       $('div', 'axis', $('span', '', clock(tens[0].from.t)), $('span', '', clock(tens.at(-1).to.t))),
-      $('div', 'legend', ...'WRGY'.split('').map(c => $('span', '', $('i', 'c-' + c), X[c])))] : [$('p', 'wait', `Нужно 20 игр, записано ${s.total}. График появится сам.`)])),
+      $('div', 'legend', ...'WRGY'.split('').map(c => $('span', '', $('i', 'c-' + c), X[c])))] : [pending(`Ещё ${games(20 - s.total)}`)])),
     block('Паузы между 10X', `Сколько записанных игр прошло от одного 10X до другого.`, ...(pauses.length > 1 ? [
       cols(pauses, p => { const i = $('i', 'c-Y'); i.style.height = Math.max(2, p.n / longest * 100) + '%'; return col('', `Перед 10X в игре #${p.until.n} прошло ${games(p.n)} без 10X`, i); }),
-      $('div', 'axis', $('span', '', `самая длинная: ${longest}`), $('span', '', `обычно: ${[...s.pauses].map(p => p.n).sort((a, b) => a - b)[Math.floor(s.pauses.length / 2)]}`))] : [$('p', 'wait', 'Нужно хотя бы три 10X в ленте. График появится сам.')])));
+      $('div', 'axis', $('span', '', `самая длинная: ${longest}`), $('span', '', `обычно: ${[...s.pauses].map(p => p.n).sort((a, b) => a - b)[Math.floor(s.pauses.length / 2)]}`))] : [pending('Ещё ' + (3 - s.count.Y) + (s.count.Y === 2 ? ' выпадение' : ' выпадения') + ' 10X')])));
 }
 setInterval(() => document.hidden || draw(), 1000);
 document.addEventListener('visibilitychange', () => document.hidden || draw());
@@ -181,11 +198,24 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
 document.addEventListener('scroll', hide, {passive: true, capture: true});
 document.documentElement.addEventListener('pointerleave', hide);
 
-// MajRoll Mini: the picture follows the step in the middle of the screen.
-const steps = [...document.querySelectorAll('.steps li')], shots = [...document.querySelectorAll('.shots img')];
-const watch = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { const i = steps.indexOf(e.target); steps.forEach((s, k) => s.classList.toggle('on', k === i)); shots.forEach((s, k) => s.classList.toggle('on', k === i)); } }, {rootMargin: innerWidth > 860 ? '-50% 0px -50% 0px' : '-72% 0px -28% 0px'});
-steps.forEach(s => watch.observe(s));
-
+const rail = by('slides'), pages = [...rail.children];
+function movePage(delta) {
+  const index = Math.round(rail.scrollLeft / rail.clientWidth);
+  pages[(index + delta + pages.length) % pages.length].scrollIntoView({block:'nearest',inline:'start'});
+}
+by('prev').onclick = () => movePage(-1);
+by('next').onclick = () => movePage(1);
+rail.onkeydown = e => {
+  if (['ArrowLeft','ArrowRight'].includes(e.key)) { e.preventDefault(); movePage(e.key === 'ArrowLeft' ? -1 : 1); }
+};
+rail.onscroll = () => {
+  const i = Math.round(rail.scrollLeft / rail.clientWidth);
+  by('position').textContent = (i+1) + ' / ' + pages.length;
+};
+for (const b of document.querySelectorAll('[data-doc]')) b.onclick = () => {
+  const d = by(b.dataset.doc); d.showModal(); d.scrollTop = 0;
+  d.onclick = e => { if (e.target === d) d.close(); };
+};
 // Free plan: 100 live connections. Everybody above that asks every 15 seconds.
 let polling = 0, fetched = 0;
 const cache = {};
