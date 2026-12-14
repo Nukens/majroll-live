@@ -108,12 +108,40 @@ export function slots({step, list}, now, most = 8) {
 export function stats({step, list}, now) {
   const total = list.length, count = {W: 0, R: 0, G: 0, Y: 0}, since = {};
   list.forEach((g, i) => { count[g.c]++; since[g.c] ??= i; });
-  let best = {n: 0}, run = null;
-  list.forEach((g, i) => {            // only numbers that really go one after another
-    const prev = list[i - 1];
-    run = prev && prev.c === g.c && distance(prev,g,step) === 1 ? {...run, n: run.n + 1} : {c: g.c, n: 1};
-    if (run.n > best.n) best = run;
+  // Scan from newest to oldest. A missing observation splits every streak.
+  // Scores are -log(P) for a fixed window under independent spins.
+  const colors = Object.keys(WHEEL);
+  let best = {n:0}, longest = null, rarest = null, run = 0, span = 0;
+  const gaps = Object.fromEntries(colors.map(c=>[c,0]));
+  const weight = Object.fromEntries(colors.map(c=>[c,-Math.log1p(-WHEEL[c]/20)]));
+  list.forEach((g,i)=>{
+    const prev = list[i-1];
+    const linked = prev && distance(prev,g,step)===1 &&
+      Math.abs(prev.t-g.t-ROUND)<=12000 && [1,2].includes(prev.n-g.n);
+    if (!linked) {
+      run = 0;
+      for(const c of colors) gaps[c]=0;
+    }
+    if (!i || (linked && span===i)) span++;
+    run = linked && prev.c===g.c ? run+1 : 1;
+    const score = -run*Math.log(WHEEL[g.c]/20);
+    if (run>best.n || (run===best.n && score>best.score))
+      best = {c:g.c,n:run,score,from:g,to:list[i-run+1]};
+    for (const c of colors) {
+      if (c===g.c) { gaps[c]=0; continue; }
+      const n=++gaps[c], score=n*weight[c];
+      if (!longest || n>longest.n || (n===longest.n && score>longest.score))
+        longest={c,n,score,from:g,to:list[i-n+1]};
+      if (!rarest || score>rarest.score)
+        rarest={c,n,score,from:g,to:list[i-n+1]};
+    }
   });
+  const delays = colors.map(c=>{
+    const n=Math.min(since[c]??span,span);
+    return {c,n,score:n*weight[c],open:n===span,last:list[since[c]]};
+  });
+  const unusual = delays.filter(d=>d.score>=Math.log(20)).sort((a,b)=>b.score-a.score).slice(0,2);
+  for (const d of unusual) d.highlight=true;
   const hour = list.filter(g => now - g.t < 3600000).length;
   const yellow = list.map((g, i) => g.c === 'Y' ? i : -1).filter(i => i >= 0);
   const pauses = yellow.slice(1).map((v, i) => ({n: v - yellow[i] - 1, until: list[yellow[i]]})).reverse();
@@ -122,5 +150,5 @@ export function stats({step, list}, now) {
     const part = list.slice(i, i + 10), c = {W: 0, R: 0, G: 0, Y: 0};
     part.forEach(g => c[g.c]++); tens.unshift({c, from: part[9], to: part[0]});
   }
-  return {total, count, since, best, hour, hourMax: Math.floor(3600000 / ROUND), pauses, tens};
+  return {total, count, since, best, longest, rarest, delays, hour, hourMax: Math.floor(3600000 / ROUND), pauses, tens};
 }

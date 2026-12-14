@@ -1,4 +1,4 @@
-import {ROUND, FRESH, preview, elapsedRounds, WHEEL, clean, shared, slots, stats} from './model.js?v=13';
+import {ROUND, FRESH, preview, elapsedRounds, WHEEL, clean, shared, slots, stats} from './model.js?v=15';
 
 const PROJECTS = {M: 'Majestic RP', O: 'Россия Онлайн', G: 'GTA5RP'};
 const hashes = {M:'#majestic', O:'#russia', G:'#gta5rp'};
@@ -140,7 +140,7 @@ function drawCharts(l, now) {
   const colors = Object.keys(X);
   const a = 'Частота цветов', b = 'Цвета по десяткам игр', c = 'Паузы между 10X';
   if (!l) {
-    panel.replaceChildren(block(a,'',pending('Нет записей за период')),block(b,'',pending('Нет игр за период')),block(c,'',pending('Нужно два 10X')));
+    panel.replaceChildren(block(a,'',pending('Нет записей за период')),block('С последнего выпадения','',pending('Нет записей за период')),block(b,'',pending('Нет игр за период')),block(c,'',pending('Нужно два 10X')));
     return;
   }
   const s = stats(l, now);
@@ -156,10 +156,58 @@ function drawCharts(l, now) {
     bar.style.width = v / top * 100 + '%'; mark.style.left = `calc(${w / top * 100}% - 1px)`;
     return note($('button', 'inspect share', $('span', 'x c-' + c, X[c]), $('div', 'track', bar, mark), $('em', '', $('b', '', pct(v) + '%'), ` / ${pct(w)}%`)), `${X[c]}: ${s.count[c]} из ${s.total}. На колесе ${WHEEL[c]} из 20 секторов, это ${pct(w)}%`);
   });
-  const fact = (title,value) => $('div','',$('dt','',title),$('dd','',value));
-  const last = k => s.since[k] == null ? '—' : when(l.list[s.since[k]].t);
-  const facts = $('dl','facts',fact('Последний 10X',last('Y')),fact('Последний 5X',last('G')),
-    fact('Самая длинная серия',s.best.n > 1 ? s.best.n+' × '+X[s.best.c] : '—'),fact('Всего записей',s.total.toLocaleString('ru')));
+  const odds = score => score>Math.log(10000) ? 'менее 0,01%' :
+    (100*Math.exp(-score)).toLocaleString('ru',{maximumFractionDigits:2})+'%';
+  const elapsed = ms => {
+    const m=Math.floor(ms/60000);
+    if (m<1) return Math.floor(ms/1000)+' с назад';
+    if (m<60) return m+' мин назад';
+    return Math.floor(m/60)+' ч '+m%60+' мин назад';
+  };
+  const lastTime=l.list[0].t;
+  const delays=s.delays.map(d=>{
+    const {c,n,score,last,open}=d;
+    const limit=Math.ceil(Math.log(.05)/Math.log1p(-WHEEL[c]/20));
+    const time=last ? (open ? when(last.t) : n ? elapsed(lastTime-last.t) : clock(last.t)) : 'нет в периоде';
+    const value=open ? '≥ '+games(n) : n ? games(n) : 'Последняя';
+    const hint=[
+      X[c]+(last ? ' в '+when(last.t)+' МСК, #'+last.n : ' за период не встречался'),
+      open ? 'Видим только последние '+games(n)+' подряд без цвета.' : 'После выпадения прошло '+games(n)+'.',
+      'Доля на колесе '+pct(WHEEL[c]/20)+'%. Без этого цвета в отрезке из '+n+' игр — '+odds(score)+'.',
+      'Порог 5% от '+limit+' игр.'
+    ].join('\n');
+    const fill=$('i','c-'+c);
+    fill.style.width=Math.min(100,score/Math.log(100)*100)+'%';
+    const gauge=$('span','gauge',fill);
+    const tag=d.highlight ? $('strong','flag',score>=Math.log(100)?'Очень редко':'Редко') : null;
+    const row=inspect(hint,$('span','x c-'+c,X[c]),$('span','ago',$('b','',value),$('small','',time)),gauge,tag);
+    row.classList.add('delay');
+    if(d.highlight) row.classList.add('outlier');
+    return row;
+  });
+  function record(label,r,streak=false) {
+    if (!r || (streak && r.n<2)) return $('div','record',$('small','',label),$('b','','Нет повторов'));
+    const title=streak ? r.n+' подряд' : games(r.n)+' без';
+    const text=when(r.from.t)+' — '+when(r.to.t)+' МСК\n#'+r.from.n+' → #'+r.to.n+
+      '\n'+(streak ? X[r.c]+' во всех играх' : 'Без '+X[r.c])+' в заранее выбранном отрезке из '+r.n+' игр — '+odds(r.score)+'.';
+    const mark=$('span','x c-'+r.c,X[r.c]);
+    const line=streak ? $('b','',mark,title) : $('b','',title,mark);
+    const rare = r.score>=Math.log(20);
+    const interval = clock(r.from.t)+' — '+clock(r.to.t);
+    const item=inspect(text,$('small','',label),line,$('time','',interval,rare ? $('strong','exception',odds(r.score)) : null));
+    item.classList.add('record');
+    return item;
+  }
+  const same = s.longest.c===s.rarest.c && s.longest.n===s.rarest.n;
+  const records=$('div','records',record('Самая длинная серия',s.best,true),
+    record(same ? 'Самая длинная и редкая пауза' : 'Самая длинная пауза',s.longest),
+    same ? null : record('Самая редкая пауза',s.rarest));
+  if (same) records.classList.add('pair');
+  const about=$('details','math',$('summary','','Как читать шкалы'),
+    $('p','','Отсчёт идёт от последней игры периода. Знак ≥ означает, что до границы периода или пробела цвет не встретился. Серии и паузы считаем только по непрерывным записям.'),
+    $('p','','Для цвета с долей p вероятность пропустить k игр подряд равна (1 − p)ᵏ, а выпасть k раз подряд — pᵏ. При равной длине паузы шкала растёт быстрее у частых цветов. Риска соответствует 5%, конец шкалы — 1%. Подсвечиваем до двух самых редких текущих пауз за риской.'),
+    $('p','','Расчёт предполагает независимые вращения и равные сектора. Процент рядом с рекордом показывает, как часто такое событие встретилось бы в заранее выбранном отрезке этой длины. В длинной истории найти хотя бы один такой отрезок проще. Прошлые результаты не меняют шансы следующей игры.'));
+  about.open=!!panel.querySelector('.math[open]');
   const {tens,pauses} = s;
   const svg = (name,attrs) => {
     const el = document.createElementNS('http://www.w3.org/2000/svg',name);
@@ -225,7 +273,8 @@ function drawCharts(l, now) {
     }));
     return scroller('intervals',row);
   }
-  panel.replaceChildren(block(a,'Риска показывает долю на колесе',...share),block('В цифрах','Время по Москве',facts),
+  panel.replaceChildren(block(a,'Риска показывает долю на колесе',...share),block('С последнего выпадения','На '+when(lastTime)+' МСК. Порог 5%',...delays),
+    ...(s.total>=2 ? [$('div','highlights',records,about)] : []),
     block(b,'Каждая отметка — 10 записей, новые справа',flow()),
     block(c,'Число записанных игр между двумя 10X',bars()));
 }
