@@ -205,62 +205,137 @@ function overview(list) {
   return $('div','overview',wheel,table);
 }
 
+const compactChart=matchMedia('(max-width: 520px)');
+compactChart.addEventListener('change',()=>by('charts').querySelector('.decades')?.dispatchEvent(new Event('resize-slices')));
+document.addEventListener('pointerdown',e=>{
+  if(!e.target.closest('.flow')) by('charts').querySelector('.flow.pinned')?.dispatchEvent(new Event('dismiss-slice'));
+});
 function decadeHistory(list) {
   const count=Math.floor(list.length/10);
   if (!count) return block('Цвета по десяткам','',pending('До первой десятки ещё '+games(10-list.length)));
-  const batch=10;
   const previous=by('charts').querySelector('.decades');
-  let offset=Math.min(Number(previous?.dataset.offset)||0,Math.floor((count-1)/batch)*batch);
+  let offset=Number(previous?.dataset.offset)||0;
   const prev=$('button','older','←'), next=$('button','newer','→'), position=$('span');
-  prev.setAttribute('aria-label','Предыдущие десятки'); next.setAttribute('aria-label','Следующие десятки');
+  prev.setAttribute('aria-label','Предыдущие десятки');
+  next.setAttribute('aria-label','Следующие десятки');
   const controls=$('div','pager',prev,position,next);
+  const title=$('h2','','Цвета по десяткам игр');
   const holder=$('div','flow-container');
+  const host=$('section','decades',$('div','section-title',title,controls),holder);
+  let batch;
   function render() {
+    batch=compactChart.matches?5:10;
+    offset=Math.min(Math.floor(offset/batch)*batch,Math.floor((count-1)/batch)*batch);
     host.dataset.offset=offset;
     prev.disabled=offset+batch>=count;
     next.disabled=offset===0;
+    controls.hidden=count<=batch;
     const groups=decades(list,offset,batch), w=groups.length;
     position.textContent=(count-offset-w+1)+'–'+(count-offset)+' из '+count;
-    const plot=svg('svg',{viewBox:'0 0 '+w+' 10',preserveAspectRatio:'none','aria-hidden':true});
-    const heights = Array(w).fill(0);
-    for (const k of colors) {
-      let d='', prev;
-      groups.forEach((group,i)=>{
-        const y = heights[i] += group.c[k];
-        d += i ? ' C'+i+' '+prev+' '+i+' '+y+' '+(i+.5)+' '+y : 'M0 '+y+' H.5';
-        prev = y;
+
+    // One x coordinate per observed group. The SVG paths, grid, cursor and
+    // labels share the same knots. Only hit regions end halfway between knots.
+    const span=Math.max(1,w-1);
+    const x=i=>w===1 ? .5 : i/span;
+    const plot=svg('svg',{viewBox:'0 0 '+span+' 10',preserveAspectRatio:'none','aria-hidden':true});
+    const heights=Array(w).fill(0);
+    for(const k of colors) {
+      let d='',last;
+      groups.forEach((g,i)=>{
+        const y=heights[i]+=g.c[k];
+        // Same easing on every layer keeps the four heights nonnegative
+        // and summing to ten, even when a colour vanishes.
+        d+=i?' C'+(i-2/3)+' '+last+' '+(i-1/3)+' '+y+' '+i+' '+y:'M0 '+y;
+        last=y;
       });
-      const path=d+' H'+w;
-      plot.prepend(svg('path',{d:path+' V0 H0Z',fill:'var(--'+k+')'}));
-      if(k!=='Y') plot.append(svg('path',{d:path,stroke:'#111315','stroke-width':1.5,'vector-effect':'non-scaling-stroke',fill:'none'}));
+      if(w===1)d+=' H1';
+      if(groups.some(g=>g.c[k]))plot.prepend(svg('path',{d:d+' V0 H0Z',fill:'var(--'+k+')'}));
+      if(k!=='Y')plot.append(svg('path',{d,stroke:'#111315','stroke-width':1.3,'vector-effect':'non-scaling-stroke',fill:'none'}));
     }
-    const hits=$('div','hits'), detail=$('div','detail');
-    let active;
-    const selectGroup=(g,button)=>{
-      if(active===button) return;
-      if(active) active.setAttribute('aria-pressed','false');
-      active=button;
-      button.setAttribute('aria-pressed','true');
-      const title=dated(g.from.t)+' — '+(moscowDay(g.from.t)===moscowDay(g.to.t)?clock(g.to.t):dated(g.to.t));
-      const cells=$('div','ten-cells',...g.games.map(game=>inspect('#'+game.n+', '+X[game.c]+', '+dated(game.t),$('span','c-'+game.c,X[game.c]))));
-      detail.replaceChildren($('time','',title),cells,$('div','legend',...colors.map(c=>$('span','',$('i','c-'+c),X[c],$('b','',String(g.c[c]))))));
-    };
+    const grid=$('div','cuts'), hits=$('div','hits');
+    const card=$('div','slice-card'), cursor=$('div','cursor');
+    const graph=$('div','flow',plot,grid,hits,cursor,card);
+    const dismiss=$('button','dismiss','×');
+    grid.setAttribute('aria-hidden','true');
+    dismiss.setAttribute('aria-label','Закрыть десятку');
+    const buttons=[], ticks=[];
+    let active=-1, pinned=-1;
+    const range=g=>dated(g.from.t)+' — '+(moscowDay(g.from.t)===moscowDay(g.to.t)?clock(g.to.t):dated(g.to.t));
+    function show(i) {
+      if(i===active)return;
+      if(active>=0)ticks[active].classList.remove('lit');
+      active=i;
+      cursor.hidden=card.hidden=i<0;
+      if(i<0)return;
+      const g=groups[i], at=x(i);
+      ticks[i].classList.add('lit');
+      graph.style.setProperty('--at',at*100+'%');
+      card.classList.toggle('before',at>.5);
+      const rect=graph.getBoundingClientRect();
+      card.classList.toggle('below',rect.top<155 || rect.bottom+180<=window.innerHeight);
+      const totals=$('div','totals',...colors.map(c=>$('span','',$('i','c-'+c,X[c]),$('b','',String(g.c[c])))));
+      const cells=$('div','ten-cells',...g.games.map(game=>{
+        return inspect('#'+game.n+', '+X[game.c]+', '+dated(game.t),$('span','c-'+game.c,X[game.c]));
+      }));
+      card.replaceChildren($('div','slice-title',$('time','',range(g)),dismiss),totals,cells);
+      card.inert=pinned<0;
+      const knots=[];
+      let sum=0;
+      for(const c of colors){
+        sum+=g.c[c];
+        if(g.c[c] && sum<10){
+          const mark=$('i');
+          mark.style.top=sum*10+'%';
+          knots.push(mark);
+        }
+      }
+      cursor.replaceChildren(...knots);
+    }
+    function pin(i) {
+      if(pinned>=0)buttons[pinned].setAttribute('aria-pressed','false');
+      pinned=i;
+      graph.classList.toggle('pinned',i>=0);
+      if(i>=0)buttons[i].setAttribute('aria-pressed','true');
+      show(i);
+      card.inert=i<0;
+    }
+    const close=()=>pin(-1);
+    dismiss.onclick=close;
+    graph.addEventListener('dismiss-slice',close);
     groups.forEach((g,i)=>{
-      const btn=$('button','',$('time','',clock(g.to.t)));
-      btn.setAttribute('aria-label','Десятка '+(count-offset-w+i+1)+', '+dated(g.to.t)+'. '+colors.map(k=>X[k]+' — '+g.c[k]).join(', '));
+      const at=x(i), left=i===0?0:(x(i-1)+at)/2, right=i===w-1?1:(at+x(i+1))/2;
+      const tick=$('div','cut',$('time','',clock(g.to.t)));
+      tick.style.left=at*100+'%';
+      if(w>1&&i===0)tick.classList.add('start');
+      if(w>1&&i===w-1)tick.classList.add('end');
+      grid.append(tick); ticks.push(tick);
+      const btn=$('button');
+      btn.style.left=left*100+'%';
+      btn.style.width=(right-left)*100+'%';
+      btn.setAttribute('aria-label','Десятка '+(count-offset-w+i+1)+', '+range(g)+'. '+colors.map(k=>X[k]+' — '+g.c[k]).join(', ')+'. По порядку: '+g.games.map(game=>X[game.c]).join(', '));
       btn.setAttribute('aria-pressed','false');
-      btn.onfocus=btn.onclick=()=>selectGroup(g,btn);
-      btn.onpointerenter=e=>{if(e.pointerType==='mouse')selectGroup(g,btn);};
-      hits.append(btn);
+      btn.onfocus=()=>{if(pinned<0)show(i);};
+      btn.onpointermove=e=>{if(e.pointerType==='mouse' && pinned<0)show(i);};
+      btn.onclick=()=>pin(pinned===i?-1:i);
+      btn.onkeydown=e=>{
+        const shift=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;
+        if(!shift)return;
+        e.preventDefault();
+        const target=Math.min(w-1,Math.max(0,i+shift));
+        if(pinned>=0)pin(target);
+        buttons[target].focus({preventScroll:true});
+      };
+      hits.append(btn);buttons.push(btn);
     });
-    selectGroup(groups.at(-1),hits.lastElementChild);
-    const graph=$('div','flow',plot,hits);
-    if(w>5) graph.classList.add('dense');
-    holder.replaceChildren(graph,detail);
+    graph.onpointerleave=()=>{if(pinned<0)show(-1);};
+    graph.onfocusout=e=>{if(e.relatedTarget && !graph.contains(e.relatedTarget))close();};
+    graph.onkeydown=e=>{if(e.key==='Escape'){buttons[active]?.focus({preventScroll:true});close();}};
+    card.hidden=cursor.hidden=true;
+    holder.replaceChildren(graph);
   }
   prev.onclick=()=>{offset+=batch;render();};
   next.onclick=()=>{offset-=batch;render();};
-  const host=$('section','decades',$('div','section-title',$('h2','','Цвета по десяткам игр'),count>batch?controls:null),holder);
+  host.addEventListener('resize-slices',render);
   render();
   return host;
 }
