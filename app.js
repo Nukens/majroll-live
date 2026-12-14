@@ -1,4 +1,4 @@
-import {ROUND, FRESH, preview, elapsedRounds, WHEEL, clean, shared, slots, stats, moscowDay, periodBounds} from './model.js?v=17';
+import {ROUND, FRESH, preview, elapsedRounds, WHEEL, clean, shared, slots, stats, moscowDay, periodBounds, decades} from './model.js?v=19';
 
 const PROJECTS = {M: 'Majestic RP', O: 'Россия Онлайн', G: 'GTA5RP'};
 const hashes = {M:'#majestic', O:'#russia', G:'#gta5rp'};
@@ -27,7 +27,7 @@ const raw = {M: [], O: [], G: []}, came = new Set(), seen = new Set();
 const fromHash = () => Object.keys(hashes).find(id => hashes[id] === location.hash);
 let project = fromHash() || 'M', sign = '';
 function select(id) {
-  if (project !== id) by('charts').replaceChildren();
+  if (project !== id) {by('charts').replaceChildren(); lastStats=lastRibbon=failed='';}
   project = id;
   by("ribbon").scrollLeft = 0;
   hide();
@@ -55,6 +55,7 @@ function paintTabs() {
   for (const [id, {button, label, strip}] of Object.entries(tabs)) {
     button.setAttribute('aria-pressed', id === project);
     const selected = groups[id], top = selected?.list[0];
+    button.title='Последние 12 интервалов. Новые слева, пустые деления без записей.';
     label.textContent = top ? dated(top.t) : came.has(id) ? 'Нет записей' : 'Загрузка…';
     strip.replaceChildren(...preview(selected, Date.now()).map(c =>
       $('i', c ? 'c-' + c : 'blank')));
@@ -79,8 +80,8 @@ function draw(force) {
   if (!came.has(project)) {
     paintTabs();
     waiting?.controller.abort(); waiting = null; lastStats = '';
-    by('download').disabled = true; by('coverage').textContent = ''; by('asof').hidden=true; by('retry').hidden = true;
-    by('now').textContent = 'Ждём данные проекта…';
+    by('download').disabled = true; by('coverage').textContent = ''; by('current').hidden=true; by('retry').hidden = true;
+    by('coverage').textContent = by('state').classList.contains('off')?'Нет связи с лентой. Повторяем подключение…':'Загружаем игры…';
     for (const id of ['ribbon','charts']) by(id).replaceChildren();
     return;
   }
@@ -92,11 +93,6 @@ function draw(force) {
   sign = next;
 
   paintTabs();
-  const ribbonKey = [project, moscowDay(now), l?.list[0].t, l?.list.length, elapsedRounds(age), age < FRESH].join();
-  if (force || ribbonKey !== lastRibbon) {
-    lastRibbon = ribbonKey;
-    drawNow(l, age); drawRibbon(l, now);
-  }
   refreshStats(now);
 }
 let lastRibbon = '';
@@ -109,9 +105,12 @@ function drawNow(l, age) {
     countdown(age);
   } else {
     const empty=$('div','big none',$('span','','Нет данных'));
-    const message=top ? 'Лента на паузе' : 'Ждём первую игру';
-    const detail=top ? dated(top.t)+' МСК, игра #'+top.n : 'Результат появится здесь автоматически';
-    by('now').replaceChildren(empty,$('div','quiet',$('strong','',message),$('p','',detail)));
+    const recent=raw[project][0];
+    const message=top?'Лента на паузе':recent?'За этот период игр нет':'Ждём первую игру';
+    const detail=recent?'Последняя запись — '+dated(recent.t).toLowerCase()+' МСК':'Новая игра появится здесь автоматически';
+    const jump=$('button','outline','Открыть историю →');
+    jump.onclick=()=>choose('history');
+    by('now').replaceChildren(empty,$('div','quiet',$('strong','',message),$('p','',detail)),top?null:jump);
   }
 }
 const countdown = age => { const i = document.querySelector('#now .left i'); if (i) i.style.transform = `scaleX(${Math.max(0, 1 - age / ROUND)})`; };
@@ -143,35 +142,150 @@ function pending(label) {
 }
 const block = (title, sub, ...body) => $('div', '', $('h2', '', title), body[0]?.className === 'pending' ? null : $('p', 'sub', sub), ...body);
 const note = (e, text) => { e.dataset.tip = text; return e; };
-function drawCharts(l, now) {
-  const panel = by('charts');
-  if (shown && [...panel.querySelectorAll('[data-tip]')].some(el=>el.dataset.tip===shown)) hide();
-  panel.hidden = false;
-  const colors = Object.keys(X);
-  const a = 'Частота цветов', b = 'Цвета по десяткам игр', c = 'Паузы между 10X';
-  if (!l) {
-    panel.replaceChildren(block(a,'',pending('Нет записей за период')),block('Паузы по цветам','',pending('Нет записей за период')),block(b,'',pending('Нет игр за период')),block(c,'',pending('Нужно два 10X')));
+const colors=Object.keys(X);
+function svg(name,attrs) {
+  const el=document.createElementNS('http://www.w3.org/2000/svg',name);
+  for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+  return el;
+}
+const pct = v => (100*v).toLocaleString('ru',{maximumFractionDigits:1})+'%';
+const inspect = (label,...parts) => {
+  const button = note($('button','inspect',...parts),label);
+  button.setAttribute('aria-label',label);
+  return button;
+};
+function overview(list) {
+  const count={W:0,R:0,G:0,Y:0};
+  for (const g of list) count[g.c]++;
+  const total=list.length;
+  const ring=svg('svg',{viewBox:'0 0 300 300','aria-hidden':true});
+  // A fixed angular scale surrounds the actual distribution.
+  for(let i=0;i<100;i++){
+    ring.append(svg('path',{d:'M150 3v'+(i%5===0?9:4),transform:'rotate('+i*3.6+' 150 150)',stroke:i%5===0?'#838689':'#414549','stroke-width':1.4}));
+  }
+  const number=$('b','',total.toLocaleString('ru'));
+  const unit=$('span','',plural(total,'игра','игры','игр'));
+  const wheel=$('div','wheel',ring,$('div','hub',number,unit));
+  const table=$('div','frequency',$('div','share labels',...['Цвет','Игр','','В ленте','На колесе'].map(t=>$('span','',t))));
+  number.style.fontSize=Math.min(1,4.6/number.textContent.length)+'em';
+  let cursor=0;
+  const point=angle=>(150+112*Math.sin(angle))+' '+(150-112*Math.cos(angle));
+  const reset=()=>{
+    ring.removeAttribute('data-selected');
+    for(const arc of ring.querySelectorAll('.selected'))arc.classList.remove('selected');
+    for(const row of table.querySelectorAll('.selected'))row.classList.remove('selected');
+  };
+  for (const c of colors) {
+    const n=count[c], v=n/total, w=WHEEL[c]/20;
+    const theta=v*2*Math.PI;
+    const inset=Math.min(.016,theta*.08);
+    const d='M'+point(cursor+inset)+' A112 112 0 '+(theta-2*inset>Math.PI?1:0)+' 1 '+point(cursor+theta-inset);
+    const arc=svg('path',{class:'arc',d,fill:'none',stroke:'var(--'+c+')','stroke-width':34});
+    if (n) ring.append(arc);
+    cursor+=theta;
+    const bar=$('i','c-'+c), mark=$('u');
+    bar.style.width = v*100+'%'; mark.style.left=w*100+'%';
+    const row=$('button','share inspect',
+      $('span','swatch',$('i','x c-'+c,X[c]),$('strong','',NAME[c])),
+      $('span','amount',n.toLocaleString('ru')),$('span','track',bar,mark),
+      $('b','',pct(v)),$('span','base',pct(w)));
+    row.setAttribute('aria-label',X[c]+', '+NAME[c]+'. В ленте '+n+' из '+total+', '+pct(v)+'. На колесе '+pct(w));
+    row.title='Доля в ленте — '+pct(v)+'. Риска на шкале — доля секторов на колесе.';
+    const showColor=()=>{
+      reset();
+      ring.setAttribute('data-selected',c);
+      arc.classList.add('selected');
+      row.classList.add('selected');
+    };
+    row.onfocus=row.onclick=arc.onpointerenter=showColor;
+    row.onpointermove=()=>{if(!row.classList.contains('selected'))showColor();};
+    row.onblur=row.onpointerleave=arc.onpointerleave=reset;
+    table.append(row);
+  }
+  return $('div','overview',wheel,table);
+}
+
+function decadeHistory(list) {
+  const count=Math.floor(list.length/10);
+  if (!count) return block('Цвета по десяткам','',pending('До первой десятки ещё '+games(10-list.length)));
+  const batch=10;
+  const previous=by('charts').querySelector('.decades');
+  let offset=Math.min(Number(previous?.dataset.offset)||0,Math.floor((count-1)/batch)*batch);
+  const prev=$('button','older','←'), next=$('button','newer','→'), position=$('span');
+  prev.setAttribute('aria-label','Предыдущие десятки'); next.setAttribute('aria-label','Следующие десятки');
+  const controls=$('div','pager',prev,position,next);
+  const holder=$('div','flow-container');
+  function render() {
+    host.dataset.offset=offset;
+    prev.disabled=offset+batch>=count;
+    next.disabled=offset===0;
+    const groups=decades(list,offset,batch), w=groups.length;
+    position.textContent=(count-offset-w+1)+'–'+(count-offset)+' из '+count;
+    const plot=svg('svg',{viewBox:'0 0 '+w+' 10',preserveAspectRatio:'none','aria-hidden':true});
+    const heights = Array(w).fill(0);
+    for (const k of colors) {
+      let d='', prev;
+      groups.forEach((group,i)=>{
+        const y = heights[i] += group.c[k];
+        d += i ? ' C'+i+' '+prev+' '+i+' '+y+' '+(i+.5)+' '+y : 'M0 '+y+' H.5';
+        prev = y;
+      });
+      const path=d+' H'+w;
+      plot.prepend(svg('path',{d:path+' V0 H0Z',fill:'var(--'+k+')'}));
+      if(k!=='Y') plot.append(svg('path',{d:path,stroke:'#111315','stroke-width':1.5,'vector-effect':'non-scaling-stroke',fill:'none'}));
+    }
+    const hits=$('div','hits'), detail=$('div','detail');
+    let active;
+    const selectGroup=(g,button)=>{
+      if(active===button) return;
+      if(active) active.setAttribute('aria-pressed','false');
+      active=button;
+      button.setAttribute('aria-pressed','true');
+      const title=dated(g.from.t)+' — '+(moscowDay(g.from.t)===moscowDay(g.to.t)?clock(g.to.t):dated(g.to.t));
+      const cells=$('div','ten-cells',...g.games.map(game=>inspect('#'+game.n+', '+X[game.c]+', '+dated(game.t),$('span','c-'+game.c,X[game.c]))));
+      detail.replaceChildren($('time','',title),cells,$('div','legend',...colors.map(c=>$('span','',$('i','c-'+c),X[c],$('b','',String(g.c[c]))))));
+    };
+    groups.forEach((g,i)=>{
+      const btn=$('button','',$('time','',clock(g.to.t)));
+      btn.setAttribute('aria-label','Десятка '+(count-offset-w+i+1)+', '+dated(g.to.t)+'. '+colors.map(k=>X[k]+' — '+g.c[k]).join(', '));
+      btn.setAttribute('aria-pressed','false');
+      btn.onfocus=btn.onclick=()=>selectGroup(g,btn);
+      btn.onpointerenter=e=>{if(e.pointerType==='mouse')selectGroup(g,btn);};
+      hits.append(btn);
+    });
+    selectGroup(groups.at(-1),hits.lastElementChild);
+    const graph=$('div','flow',plot,hits);
+    if(w>5) graph.classList.add('dense');
+    holder.replaceChildren(graph,detail);
+  }
+  prev.onclick=()=>{offset+=batch;render();};
+  next.onclick=()=>{offset-=batch;render();};
+  const host=$('section','decades',$('div','section-title',$('h2','','Цвета по десяткам игр'),count>batch?controls:null),holder);
+  render();
+  return host;
+}
+
+function drawCharts(list,now) {
+  hide();
+  const panel=by('charts');
+  if (!list.length) {
+    if(view==='live') {panel.replaceChildren();return;}
+    const recent=raw[project][0];
+    const action=$('button','outline',recent?'К последним играм':'Сейчас');
+    action.onclick=()=>{
+      if (!recent) return choose('live');
+      const day=moscowDay(recent.t);
+      if (day>=moscowDay(Date.now())-1) return choose('history','both');
+      custom=[recent.t-86400000+1,recent.t];choose('history','custom');
+    };
+    panel.replaceChildren($('div','empty',pending(recent?'За этот период игр нет':'В этом проекте пока нет записей'),action));
     return;
   }
-  const s = stats(l, now);
-  const pct = v => (100*v).toLocaleString('ru',{maximumFractionDigits:1});
-  const inspect = (label,...parts) => {
-    const button = note($('button','inspect',...parts),label);
-    button.setAttribute('aria-label',label);
-    return button;
-  };
-  const head = (cls,...labels) => $('div','chart-head '+cls,...labels.map(t=>$('span','',t)));
-  const share = colors.map(c => {
-    const n=s.count[c], v=n/s.total, w=WHEEL[c]/20;
-    const bar=$('i','c-'+c), mark=$('u');
-    bar.style.width = v*100+'%';
-    mark.style.left = w*100+'%';
-    const row=inspect(X[c]+' ('+NAME[c]+')\n'+n+' из '+s.total+' записей, '+pct(v)+'%.\nНа колесе '+WHEEL[c]+' из 20 секторов, '+pct(w)+'%. Риска показывает эту долю.',
-      $('span','x c-'+c,X[c]),$('span','amount',n.toLocaleString('ru')),
-      $('span','track',bar,mark),$('b','',pct(v)+'%'),$('span','base',pct(w)+'%'));
-    row.classList.add('share');
-    return row;
-  });
+  if(view==='history') {
+    panel.replaceChildren(overview(list),decadeHistory(list));
+    return;
+  }
+  const s=stats(shared(list),now);
   const odds = score => score>Math.log(10000) ? 'менее 0,01%' :
     (100*Math.exp(-score)).toLocaleString('ru',{maximumFractionDigits:2})+'%';
   const delays=s.delays.map(d=>{
@@ -221,60 +335,13 @@ function drawCharts(l, now) {
     $('p','','Считаем до последней записи выбранного периода. Знак ≥ означает, что известна только часть паузы. Время без записей в расчёт не входит.'),
     $('p','','Проценты у рекордов относятся к заранее выбранному отрезку этой длины. Найти такой отрезок во всей истории проще. При независимых вращениях шанс следующего цвета остаётся прежним.'));
   about.open=!!panel.querySelector('.math[open]');
-  const {tens,pauses} = s;
-  const svg = (name,attrs) => {
-    const el = document.createElementNS('http://www.w3.org/2000/svg',name);
-    for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
-    return el;
-  };
+  const {pauses}=s;
   function scroller(kind,body) {
     const old = panel.querySelector('.'+kind);
     const distance = old ? old.scrollWidth-old.clientWidth-old.scrollLeft : 0;
     const pan = $('div','pan '+kind,body);
     requestAnimationFrame(()=>{pan.scrollLeft=pan.scrollWidth-pan.clientWidth-distance;});
     return pan;
-  }
-  function flow() {
-    if (!tens.length) return pending('До первой десятки ещё '+games(10-s.total));
-    const w=tens.length, hits=$('div','hits');
-    const plot=svg('svg',{viewBox:'0 0 '+w+' 10',preserveAspectRatio:'none','aria-hidden':true});
-    // Interpolate cumulative boundaries with identical easing. Every centre
-    // remains exact, layers never cross and all four always add up to ten.
-    const heights = Array(w).fill(0);
-    for (const k of colors) {
-      let d='', prev;
-      tens.forEach((group,i)=>{
-        const y = heights[i] += group.c[k];
-        d += i ? ' C'+i+' '+prev+' '+i+' '+y+' '+(i+.5)+' '+y : 'M0 '+y+' H.5';
-        prev = y;
-      });
-      const path=d+' H'+w;
-      plot.prepend(svg('path',{d:path+' V0 H0Z',fill:'var(--'+k+')'}));
-      if(k!=='Y') plot.append(svg('path',{d:path,stroke:'#101215','stroke-width':1.2,'vector-effect':'non-scaling-stroke',fill:'none'}));
-    }
-    const label = $('div','legend');
-    const show = group => label.replaceChildren($('time','',clock(group.to.t)),...colors.map(k=>$('span','',$('i','c-'+k),X[k],$('b','',String(group.c[k])))));
-    show(tens.at(-1));
-    tens.forEach((g,i)=>{
-      const tip=when(g.from.t)+' — '+clock(g.to.t)+'\n#'+g.from.n+' → #'+g.to.n+'\n'+colors.map(k=>X[k]+': '+g.c[k]).join('   ');
-      const btn=inspect(tip,$('time','',clock(g.to.t)));
-      btn.onpointerenter=btn.onfocus=btn.onclick=()=>{
-        hits.querySelector('.current')?.classList.remove('current');
-        btn.classList.add('current');
-        show(g);
-      };
-      hits.append(btn);
-    });
-    const reset = () => {
-      hits.querySelector('.current')?.classList.remove('current');
-      hits.lastElementChild.classList.add('current');
-      show(tens.at(-1));
-    };
-    reset();
-    hits.onpointerleave=hits.onfocusout=reset;
-    const graph=$('div','flow',plot,hits);
-    graph.style.minWidth=w*50+'px';
-    return $('div','',scroller('series',graph),label);
   }
   function bars() {
     if (!pauses.length) return pending('Нужно ещё '+(2-s.count.Y)+' × 10X');
@@ -286,20 +353,17 @@ function drawCharts(l, now) {
     }));
     return scroller('intervals',row);
   }
-  const frequency=$('div','frequency',$('h2','',a),
-    head('frequency-head','Цвет','Игр','','В ленте','На колесе'),...share);
+  const head=(cls,...labels)=>$('div','chart-head '+cls,...labels.map(t=>$('span','',t)));
   const gaps=$('div','delays',$('h2','','Паузы по цветам'),
     head('delay-head','Последнее выпадение','Игр подряд без цвета'),...delays);
   const partial=s.delays.find(d=>d.open);
   if (partial) gaps.append($('p','break-note',partial.n < s.total
     ? '≥ означает «не меньше». Подряд после пропуска в ленте — '+games(partial.n)+'.'
     : '≥ означает «не меньше». Пауза могла начаться до первой записи.'));
-  const tail=$('div','chart-guide',
-    $('p','','Редкая пауза бывает не чаще чем в 5 из 100 отрезков такой длины. Шанс на следующую игру прежний.'),about);
-  panel.replaceChildren(frequency,gaps,tail,
-    ...(s.total>=2 ? [$('div','highlights',records)] : []),
-    block(b,'Каждая отметка — 10 записей, новые справа',flow()),
-    block(c,'Число записанных игр между двумя 10X',bars()));
+  gaps.append(about);
+  const liveGrid=$('div','live-stats',gaps);
+  if (s.total>=2) liveGrid.append($('section','highlights',$('h2','','Рекорды периода'),records));
+  panel.replaceChildren(liveGrid,block('Паузы между 10X','Число записанных игр между двумя 10X',bars()));
 }
 setInterval(() => document.hidden || draw(), 1000);
 document.addEventListener('visibilitychange', () => document.hidden || draw());
@@ -309,21 +373,56 @@ const minute = 60000;
 const localInput = t => new Date(t + 180*minute).toISOString().slice(0,16);
 by('start').value = localInput(Date.now()-3600000);
 by('end').value = localInput(Date.now());
-let period = '1440', custom, exported = [], lastStats = '', waiting, failed = '';
+let exported = [], lastStats = '', waiting, failed = '';
 const archive = {M:new Map(), O:new Map(), G:new Map()};
 const keyOf = g => g.n + '_' + g.d;
 const stamp = t => shortDay.format(t)+', '+clock(t);
-function choose(p) {
-  by('charts').replaceChildren(); lastStats = '';
-  period = p; failed = '';
-  for (const b of by('periods').children) b.setAttribute('aria-pressed', b.dataset.p === p);
-  if (came.has(project)) refreshStats(Date.now());
+const longDate=new Intl.DateTimeFormat('ru',{timeZone:zone,day:'numeric',month:'short',year:'numeric'});
+const fullDate=t=>longDate.format(t);
+const main=document.querySelector('main');
+let view='history', period='1440', custom;
+const selections={history:'1440',live:'60'};
+const shortPeriods=new Set(['15','60','180','today']);
+const chooser=by('chooser'), presets=[...by('periods').children];
+function setControls() {
+  main.dataset.view=view;
+  by('current').hidden=view!=='live';
+  by('heading').textContent=view==='history'?'Частота цветов':'Лента игр';
+  for(const b of by('modes').children) b.setAttribute('aria-pressed', b.dataset.view===view);
+  for(const b of presets) {
+    b.hidden=view==='live' && !shortPeriods.has(b.dataset.p);
+    b.setAttribute('aria-pressed',b.dataset.p===period);
+    if(b.dataset.p===period) by('selected-period').textContent=b.textContent;
+  }
 }
-for (const b of by('periods').children) b.onclick = () => {
-  by('range').hidden = b.dataset.p !== 'custom';
-  if (b.dataset.p !== 'custom') choose(b.dataset.p);
-  else by('start').focus();
+function choose(next,range) {
+  view=next;
+  period=selections[view]=range||selections[view];
+  chooser.open=false;
+  by('range').hidden=true;
+  by('ribbon').scrollLeft=0;
+  hide();
+  failed=''; lastStats=''; lastRibbon='';
+  setControls();
+  by('charts').replaceChildren();
+  draw(true);
+}
+for (const b of by('modes').children) b.onclick=()=>choose(b.dataset.view);
+for (const b of presets) b.onclick=()=>{
+  chooser.open=false;
+  chooser.querySelector('summary').focus({preventScroll:true});
+  if (b.dataset.p!=='custom') return choose(view,b.dataset.p);
+  by('range').hidden=false;
+  by('start').focus();
 };
+document.addEventListener('click',e=>{if(!chooser.contains(e.target)) chooser.open=false;});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && (chooser.open || !by('range').hidden)) {
+    chooser.open=false; by('range').hidden=true; chooser.querySelector('summary').focus();
+  }
+});
+by('cancelRange').onclick=()=>{by('range').hidden=true;chooser.querySelector('summary').focus();};
+setControls();
 by('range').onsubmit = e => {
   e.preventDefault();
   const a = +new Date(by('start').value+'+03:00'), b = +new Date(by('end').value+'+03:00');
@@ -331,77 +430,123 @@ by('range').onsubmit = e => {
     by('end').setCustomValidity('Выберите до 7 суток. Начало должно быть в прошлом и не позже конца.');
     by('end').reportValidity(); return;
   }
-  custom = [a, Math.min(Date.now(),b+minute-1)]; choose('custom');
+  custom = [a, Math.min(Date.now(),b+minute-1)]; choose('history','custom');
 };
 by('range').oninput = () => by('end').setCustomValidity('');
 by('retry').onclick = () => { failed = ''; refreshStats(Date.now()); };
 function refreshStats(now) {
-  const id = project, [start,end] = periodBounds(period,now,custom), history = archive[id];
-  const query = [id,period,custom].join('/');
-  for (const g of raw[id]) history.set(keyOf(g),g);
-  const list = [...history.values()].sort((a,b)=>b.t-a.t || b.n-a.n);
-  const oldest = raw[id].at(-1)?.t;
-  const until = Math.min(end,oldest);
-  if (raw[id].length >= LIMIT) {
-    if (oldest > history.previous && raw[id].some(g => keyOf(g) === history.lastKey)) {
-      for (const interval of history.ranges || []) {
-        if (interval[1] >= history.previous) interval[1] = Math.max(interval[1],oldest);
-      }
+  const id=project, [start,end]=periodBounds(period,now,custom), history=archive[id];
+  const query=[id,view,period,custom,moscowDay(now)].join('/');
+  const oldest=raw[id].at(-1)?.t;
+  const until=Math.min(end,oldest-1);
+  if(history.snapshot!==raw[id]){
+    if (history.previous<oldest && raw[id].some(g=>keyOf(g)===history.lastKey)) {
+      for(const range of history.ranges||[]) if(range[1]>=history.previous-1) range[1]=Math.max(range[1],oldest-1);
     }
-    history.previous = oldest;
-    history.lastKey = keyOf(raw[id][0]);
+    history.snapshot=raw[id];
+    history.previous=oldest;
+    history.lastKey=raw[id].length?keyOf(raw[id][0]):null;
+    for(const g of raw[id])history.set(keyOf(g),g);
+    history.sorted=null;
   }
-  const covered = history.ranges?.some(([a,b]) => a <= start && b >= until);
-  const need = DB && raw[id].length >= LIMIT && until >= start && !covered;
-  const status = by('coverage'), retry = by('retry'), dl = by('download');
-  const label = stamp(start)+' — '+stamp(end)+' МСК';
-  if (waiting && (!need || waiting.query !== query)) { waiting.controller.abort(); waiting = null; }
-  retry.hidden = true;
+  const covered=history.ranges?.some(([a,b])=>a<=start && b>=until);
+  const need=DB && raw[id].length>=LIMIT && until>=start && !covered;
+  const status=by('coverage'), retry=by('retry'), dl=by('download');
+  if (waiting && (!need || waiting.query!==query)) {waiting.controller.abort(); waiting=null;}
+  retry.hidden=true;
   if (need) {
-    dl.disabled = true; by('asof').hidden=true; exported = []; lastStats = '';
-    by('charts').replaceChildren();
-    retry.hidden = failed !== query;
-    status.textContent = label + (retry.hidden ? ', Загружаем историю…' : ', История загрузилась не полностью');
+    dl.disabled=true; exported=[];lastStats=lastRibbon='';
+    by('charts').replaceChildren();by('current').hidden=true;
+    retry.hidden=failed!==query;
+    if(!retry.hidden) status.textContent='Не удалось загрузить весь период';
     if (!waiting && retry.hidden) {
-      const job = waiting = {query, controller:new AbortController()};
-      older(id,start,until,job.controller.signal).catch(() => {
-        if (waiting === job) failed = query;
-      }).finally(() => {
-        if (waiting === job) { waiting = null; refreshStats(Date.now()); }
+      status.textContent='Загружаем историю…';
+      const job=waiting={query,controller:new AbortController()};
+      older(id,start,until,job.controller.signal,n=>{
+        if(waiting===job)status.textContent='Загружаем историю… '+games(n);
+      }).catch(()=>{if(waiting===job)failed=query;}).finally(()=>{
+        if(waiting===job){waiting=null;refreshStats(Date.now());}
       });
     }
     return;
   }
-  exported = list.filter(g => g.t >= start && g.t <= end);
-  dl.disabled = !exported.length;
-  const text = label+'   /   '+(exported.length ? games(exported.length) : 'Нет записей за период');
-  const endNote=by('asof');
-  const last=exported[0];
-  const stale=last && now-last.t>=FRESH;
-  endNote.hidden=!stale;
-  const noteText=stale ? 'Последняя запись — '+dated(last.t,now).toLowerCase()+' МСК. Паузы считаем до этой игры.' : '';
-  if (endNote.textContent!==noteText) endNote.textContent=noteText;
-  if (status.textContent !== text) status.textContent = text;
-  const k = [query,exported.length,exported[0]?.t,exported.at(-1)?.t,moscowDay(now)].join();
-  if (lastStats === k) return;
-  lastStats = k;
-  drawCharts(exported.length ? {list:exported,step:exported.length > 1 ? shared(exported).step : 1} : null,now);
-}
-async function older(id,start,cursor,signal) {
-  const history = archive[id];
-  const until = cursor;
-  while (cursor >= start) {
-    const r = await fetch(url('feed/'+id,'orderBy=%22t%22&limitToLast=300&startAt='+start+'&endAt='+cursor),{signal});
-    if (!r.ok) throw Error('history');
-    const page = clean(id,await r.json());
-    if (signal.aborted) return;
-    for (const g of page) history.set(keyOf(g),g);
-    if (page.length < 300 || page.at(-1).t === start) break;
-    const next = page.at(-1).t;
-    if (next >= cursor) throw Error('cursor');
-    cursor = next;
+  const list=history.sorted??= [...history.values()].sort((a,b)=>b.t-a.t || b.n-a.n);
+  // Newest first. Keep wide, already downloaded ranges out of subsequent short renders.
+  let lo=0, hi=list.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(list[mid].t>end)lo=mid+1;else hi=mid;}
+  const first=lo; hi=list.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(list[mid].t>=start)lo=mid+1;else hi=mid;}
+  const count=lo-first, last=list[first];
+  let scope=stamp(start)+' — '+stamp(end)+' МСК';
+  if(period==='all'){
+    scope='Всё время';
+    if(count){
+      scope=fullDate(list[lo-1].t);
+      if(moscowDay(list[lo-1].t)!==moscowDay(last.t))scope+=' — '+fullDate(last.t);
+    }
   }
-  (history.ranges ||= []).push([start,until]);
+  const text=scope+(view==='live'?' / '+games(count):'');
+  if(status.textContent!==text)status.textContent=text;
+  dl.disabled=!count;
+  by('current').hidden=view!=='live';
+  const k=[query,first,count,last?.t,list[lo-1]?.t,moscowDay(now)].join();
+  if (lastStats!==k) {
+    lastStats=k;
+    exported=count===list.length?list:list.slice(first,lo);
+    drawCharts(exported,now);
+  }
+  if(view==='live') {
+    const age=count?now-last.t:Infinity;
+    const ribbonKey=[k,elapsedRounds(age),age<FRESH].join();
+    if(ribbonKey!==lastRibbon){
+      lastRibbon=ribbonKey;
+      const lane=count?shared(exported):null;
+      drawNow(lane,age); drawRibbon(lane,now);
+    }
+  }
+}
+
+// Covered intervals are inclusive and merged as pages arrive. A cancelled
+// request can resume at the next missing interval without rereading the tail.
+function rememberRange(history,a,b) {
+  const ranges=(history.ranges||[]).concat([[a,b]]).sort((x,y)=>x[0]-y[0]);
+  history.ranges=[];
+  for(const [left,right] of ranges) {
+    const prev=history.ranges.at(-1);
+    if(prev && left<=prev[1]+1)prev[1]=Math.max(prev[1],right);
+    else history.ranges.push([left,right]);
+  }
+}
+async function older(id,start,cursor,signal,progress) {
+  const history=archive[id];
+  while(cursor>=start) {
+    const range=history.ranges?.findLast(([a])=>a<=cursor);
+    if(range && range[1]>=cursor){cursor=range[0]-1;continue;}
+    const from=Math.max(start,range?range[1]+1:0);
+    const request=new AbortController();
+    const cancel=()=>request.abort();
+    const timeout=setTimeout(cancel,15000);
+    signal.addEventListener('abort',cancel,{once:true});
+    let data;
+    try {
+      const r=await fetch(url('feed/'+id,'orderBy=%22t%22&limitToLast=300&startAt='+from+'&endAt='+cursor),{signal:request.signal});
+      if(!r.ok)throw Error('history');
+      data=await r.json();
+    } finally {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort',cancel);
+    }
+    const page=clean(id,data);
+    if(signal.aborted)return;
+    for(const g of page)history.set(keyOf(g),g);
+    history.sorted=null;
+    progress(history.size);
+    // Keep a full page's oldest millisecond for the next query in case of ties.
+    const next=Object.keys(data||{}).length<300?from-1:page.at(-1)?.t;
+    if(next==null || next>=cursor)throw Error('cursor');
+    rememberRange(history,next+1,cursor);
+    cursor=next;
+  }
 }
 by('download').onclick = () => {
   const rows = exported.map(g => [PROJECTS[project],new Date(g.t).toISOString(),g.n,NAME[g.c],X[g.c]].join(';'));
@@ -444,7 +589,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
 document.addEventListener('scroll', hide, {passive: true, capture: true});
 document.documentElement.addEventListener('pointerleave', hide);
 
-function openMini() { if (location.hash === '#mini') document.querySelector('#mini details').open = true; }
+function openMini() {
+  if(['#about','#mini'].includes(location.hash)) document.querySelector(location.hash+' details').open=true;
+}
+for(const a of document.querySelectorAll('a[href="#about"]'))a.onclick=()=>document.querySelector('#about details').open=true;
 openMini(); window.addEventListener('hashchange', openMini);
 for (const b of document.querySelectorAll('[data-doc]')) b.onclick = () => {
   const d = by(b.dataset.doc); d.showModal(); d.scrollTop = 0;

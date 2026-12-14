@@ -111,6 +111,7 @@ const MSK = 10800000, DAY = 86400000;
 export const moscowDay = t => Math.floor((t+MSK)/DAY);
 export function periodBounds(period,now,custom) {
   const midnight = moscowDay(now)*DAY-MSK;
+  if (period === 'all') return [0,now];
   if (period === 'today') return [midnight, now];
   if (period === 'yesterday') return [midnight-DAY, midnight-1];
   if (period === 'both') return [midnight-DAY, now];
@@ -159,10 +160,20 @@ export function stats({step, list}, now) {
   const hour = list.filter(g => now - g.t < 3600000).length;
   const yellow = list.map((g, i) => g.c === 'Y' ? i : -1).filter(i => i >= 0);
   const pauses = yellow.slice(1).map((v, i) => ({n: v - yellow[i] - 1, until: list[yellow[i]]})).reverse();
-  const tens = [];
-  for (let i = 0; i + 10 <= total; i += 10) {
-    const part = list.slice(i, i + 10), c = {W: 0, R: 0, G: 0, Y: 0};
-    part.forEach(g => c[g.c]++); tens.unshift({c, from: part[9], to: part[0]});
-  }
+  const tens=decades(list);
   return {total, count, since, best, longest, rarest, delays, hour, hourMax: Math.floor(3600000 / ROUND), pauses, tens};
+}
+
+// Only materialize the displayed page. Group backwards from the newest
+// observation, then present complete groups chronologically.
+export function decades(list,offset=0,size=Infinity) {
+  const tens=[];
+  const end=Math.min(Math.floor(list.length/10),offset+size);
+  for(let i=end-1;i>=offset;i--) {
+    const games=list.slice(i*10,i*10+10).reverse();
+    const c={W:0,R:0,G:0,Y:0};
+    for(const g of games)c[g.c]++;
+    tens.push({c,from:games[0],to:games[9],games});
+  }
+  return tens;
 }

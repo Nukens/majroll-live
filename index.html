@@ -3,56 +3,65 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MajRoll: живая лента рулетки</title>
+<title>MajRoll — история и живая лента рулетки</title>
 <meta name="description" content="Последние игры рулетки Majestic RP, Россия Онлайн и GTA5RP. Общая история игроков и графики за выбранный период.">
 <meta name="theme-color" content="#101215">
-<meta property="og:title" content="MajRoll: живая лента рулетки">
+<meta property="og:title" content="MajRoll — история и живая лента рулетки">
 <meta property="og:description" content="Последние игры рулетки Majestic RP, Россия Онлайн и GTA5RP.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23e5484d'/%3E%3Cpath d='M8 23V9l8 8 8-8v14' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="preload" href="unbounded.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
-<div class="wrap">
-<header>
-<h1><b>MajRoll</b> Живая лента</h1>
-<nav><a href="#about">О проекте</a><a href="https://t.me/MajRoll">Telegram</a><a class="buy" href="https://t.me/MajRoll_bot">Бот MajRoll</a></nav>
-</header>
-
-<div id="bar"><div id="state" role="status">Загружаю игры…</div><div id="online" hidden></div></div>
-<main>
-<div class="key">Последние 12 интервалов, новые слева</div>
+<header><div class="wrap mast">
+<h1><svg viewBox="0 0 42 42" aria-hidden="true"><g fill="none" stroke-width="5.6" transform="rotate(-89 21 21)"><circle cx="21" cy="21" r="17" pathLength="100" stroke="currentColor" stroke-dasharray="7 3"/><circle cx="21" cy="21" r="17" pathLength="100" stroke="#ff5951" stroke-dasharray="7 3 7 3 7 73"/></g><path fill="currentColor" d="M12 27V15h4l5 6 5-6h4v12h-4v-6l-5 6-5-6v6z"/></svg>MajRoll</h1>
+<div id="modes" role="group" aria-label="Раздел">
+<button data-view="live" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Сейчас</button>
+<button data-view="history" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 20v-6m8 6V4m8 16V9"/></svg>История</button>
+</div>
+<nav><a href="#about">О проекте</a><a href="https://t.me/MajRoll">Telegram</a><a class="buy" href="https://t.me/MajRoll_bot">Бот MajRoll <span aria-hidden="true">↗</span></a></nav>
+</div></header>
+<main class="wrap" data-view="history">
 <div id="pick" role="group" aria-label="Проект"></div>
-
+<section id="analysis" aria-labelledby="heading">
+<div class="toolbar">
+<div class="headline"><h2 id="heading">Частота цветов</h2><span id="coverage" role="status">Загружаем игры…</span></div>
+<div class="tools">
+<details id="chooser">
+<summary aria-label="Выбрать период"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/></svg><span id="selected-period">Последние 24 часа</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+<div id="periods" role="group" aria-label="Период статистики">
+<button data-p="15">15 минут</button><button data-p="60">Последний час</button><button data-p="180">3 часа</button>
+<button data-p="1440" aria-pressed="true">Последние 24 часа</button>
+<button data-p="today">Сегодня</button><button data-p="yesterday">Вчера</button><button data-p="both">Вчера и сегодня</button>
+<button data-p="10080">7 дней</button><button data-p="all">Всё время</button><button data-p="custom">Свой период</button>
+</div></details>
+<button id="download" aria-label="Скачать CSV" title="Скачать CSV" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>CSV</button>
+</div>
+</div>
+<form id="range" hidden><label>С <input type="datetime-local" id="start" required></label><label>По <input type="datetime-local" id="end" required></label><button>Применить</button><small>До 7 суток, МСК</small><button type="button" id="cancelRange" aria-label="Закрыть выбор дат">×</button></form>
+<button id="retry" hidden>Повторить</button>
+<div id="current" hidden>
 <div id="now"></div>
 <ol id="ribbon" aria-label="Последние игры, новые слева"></ol>
-<section id="analysis" aria-labelledby="heading">
-<h2 id="heading">Статистика проекта</h2>
-<div id="periods" role="group" aria-label="Период статистики">
-<button data-p="15">15 минут</button><button data-p="60">Час</button><button data-p="180">3 часа</button><button data-p="1440" aria-pressed="true">Последние 24 часа</button><button data-p="today">Сегодня</button><button data-p="yesterday">Вчера</button><button data-p="both">Вчера и сегодня</button><button data-p="custom">Свой период</button>
 </div>
-<form id="range" hidden><label>С <input type="datetime-local" id="start" required></label><label>По <input type="datetime-local" id="end" required></label><button>Применить</button><small>До 7 суток, МСК</small></form>
-<div id="summary"><span id="coverage" role="status"></span><button id="retry" hidden>Повторить</button><button id="download" aria-label="Скачать CSV" title="Скачать CSV" disabled>CSV ↓</button></div>
-<p id="asof" hidden></p>
-<div id="charts"></div></section>
+<div id="charts"></div>
+</section>
 </main>
-<p class="note">Пустые деления означают пропуски. Знак ≈ показывает оценку по времени.</p>
-</div>
-<section id="about"><div class="wrap">
-<h2>Единый сайт со статистикой рулетки</h2>
+<footer class="wrap">
+<div id="bar"><span id="state" role="status">Загружаем игры…</span><span id="online" hidden></span><span>Время по Москве</span></div>
+<section id="about"><details><summary>Как работает MajRoll</summary>
 <p>Игроки с разных серверов собирают историю вместе. В каждом из трёх проектов своя лента.</p>
-<ol><li><h3>Как работает MajRoll</h3>ИИ распознаёт номер и цвет на экране. Снимки остаются на компьютере.</li>
+<ol><li><h3>Распознавание</h3>ИИ распознаёт номер и цвет на экране. Снимки остаются на компьютере.</li>
 <li><h3>Что попадает в ленту</h3>После принятия условий MajRoll передаёт проект, номер игры, цвет и время.</li>
 <li><h3>Как считаются игры</h3>Повторы подтверждают результат. Нажмите на игру в ленте, чтобы увидеть число подтверждений.</li></ol>
+<p>В превью новые игры слева. Пустое деление означает пропуск. Знаком ≈ отмечена оценка по времени.</p>
 <p class="soft">История доступна без установки MajRoll. Прошлые результаты не предсказывают следующий цвет.</p>
-</div></section>
-<section id="mini"><div class="wrap"><details><summary>MajRoll Mini в Telegram</summary>
+</details></section>
+<section id="mini"><details><summary>MajRoll Mini в Telegram</summary>
 <p>В Mini вы вводите цвета вручную. История бота ведётся отдельно от общей ленты.</p>
 <div class="go"><a class="buy" href="https://t.me/MajRoll_bot">Открыть MajRoll Mini</a><span>В боте отправьте команду <b>/mini</b></span></div>
-<p class="soft">Mini не знает следующий цвет заранее. Это развлечение без гарантии выигрыша.</p></details>
-</div>
-</section>
-<footer class="wrap"><div class="legal"><button data-doc="privacy">Политика конфиденциальности</button><button data-doc="terms">Пользовательское соглашение</button><a href="https://t.me/billionare_money">@billionare_money</a></div></footer>
+<p class="soft">Mini не знает следующий цвет заранее. Это развлечение без гарантии выигрыша.</p></details></section>
+<div class="legal"><a href="https://t.me/MajRoll">Telegram-канал</a><button data-doc="privacy">Политика конфиденциальности</button><button data-doc="terms">Пользовательское соглашение</button><a href="https://t.me/billionare_money">@billionare_money</a></div></footer>
 <dialog id="privacy" aria-labelledby="privacy-title"><article><form method="dialog"><button aria-label="Закрыть">×</button></form>
 <h2 id="privacy-title">Политика конфиденциальности</h2><p>MajRoll Live, 13 декабря 2026 г.</p><h3>Когда вы открываете сайт</h3>
 <p>Для просмотра MajRoll Live не нужны регистрация, имя, телефон или почта. Мы не подключаем рекламные пиксели и аналитику посещений. Код страницы не устанавливает собственные рекламные или аналитические cookie. Браузер может сохранять технические настройки соединения и кэш файлов.</p>
@@ -76,6 +85,6 @@
 <p>Связь с MajRoll в Telegram, <a href="https://t.me/billionare_money">@billionare_money</a></p></article></dialog>
 <div id="tip" role="tooltip" hidden></div>
 <script src="config.js"></script>
-<script type="module" src="app.js?v=18"></script>
+<script type="module" src="app.js?v=19"></script>
 </body>
 </html>
