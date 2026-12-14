@@ -105,6 +105,19 @@ export function slots({step, list}, now, most = 8) {
   return out;
 }
 
+// UTC timestamps, calendar boundaries in Moscow. Rolling day and calendar
+// pair are intentionally separate choices. Ranges include both endpoints.
+const MSK = 10800000, DAY = 86400000;
+export const moscowDay = t => Math.floor((t+MSK)/DAY);
+export function periodBounds(period,now,custom) {
+  const midnight = moscowDay(now)*DAY-MSK;
+  if (period === 'today') return [midnight, now];
+  if (period === 'yesterday') return [midnight-DAY, midnight-1];
+  if (period === 'both') return [midnight-DAY, now];
+  if (period === 'custom') return custom;
+  return [now - Number(period)*60000, now];
+}
+
 export function stats({step, list}, now) {
   const total = list.length, count = {W: 0, R: 0, G: 0, Y: 0}, since = {};
   list.forEach((g, i) => { count[g.c]++; since[g.c] ??= i; });
@@ -138,9 +151,10 @@ export function stats({step, list}, now) {
   });
   const delays = colors.map(c=>{
     const n=Math.min(since[c]??span,span);
-    return {c,n,score:n*weight[c],open:n===span,last:list[since[c]]};
+    const limit=Math.ceil(Math.log(20)/weight[c]);
+    return {c,n,score:n*weight[c],limit,open:n===span,last:list[since[c]]};
   });
-  const unusual = delays.filter(d=>d.score>=Math.log(20)).sort((a,b)=>b.score-a.score).slice(0,2);
+  const unusual = delays.filter(d=>d.n>=d.limit).sort((a,b)=>b.score-a.score).slice(0,2);
   for (const d of unusual) d.highlight=true;
   const hour = list.filter(g => now - g.t < 3600000).length;
   const yellow = list.map((g, i) => g.c === 'Y' ? i : -1).filter(i => i >= 0);
