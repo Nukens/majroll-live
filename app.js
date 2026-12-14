@@ -1,4 +1,4 @@
-import {ROUND, FRESH, preview, elapsedRounds, WHEEL, clean, shared, slots, stats} from './model.js?v=12';
+import {ROUND, FRESH, preview, elapsedRounds, WHEEL, clean, shared, slots, stats} from './model.js?v=13';
 
 const PROJECTS = {M: 'Majestic RP', O: 'Россия Онлайн', G: 'GTA5RP'};
 const hashes = {M:'#majestic', O:'#russia', G:'#gta5rp'};
@@ -12,14 +12,16 @@ const state = (cls, text) => { by('state').className = cls; by('state').textCont
 const url = (path, query = '') => `${DB}/${path}.json?${query}${NS ? '&ns=' + NS : ''}`;
 const plural = (n, one, few, many) => n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
 const games = n => `${n.toLocaleString('ru')} ${plural(n, 'игра', 'игры', 'игр')}`;
-const clock = t => new Date(t).toLocaleTimeString('ru', {hour: '2-digit', minute: '2-digit'});
-const day = t => new Date(t).toLocaleDateString('ru', {day: 'numeric', month: 'long'});
+const zone = 'Europe/Moscow';
+const clock = t => new Date(t).toLocaleTimeString('ru', {timeZone:zone,hour: '2-digit', minute: '2-digit'});
+const day = t => new Date(t).toLocaleDateString('ru', {timeZone:zone,day: 'numeric', month: 'long'});
 const when = t => day(t) === day(Date.now()) ? clock(t) : `${day(t)}, ${clock(t)}`;
 
 const raw = {M: [], O: [], G: []}, came = new Set(), seen = new Set();
 const fromHash = () => Object.keys(hashes).find(id => hashes[id] === location.hash);
 let project = fromHash() || 'M', sign = '';
 function select(id) {
+  if (project !== id) by('charts').replaceChildren();
   project = id;
   by("ribbon").scrollLeft = 0;
   hide();
@@ -59,7 +61,7 @@ function feed(id, value) {
   raw[id] = fresh;
   groups[id] = shared(raw[id]);
   came.add(id);
-  if (project === id) draw(true); else paintTabs();
+  if (project === id) { lastStats = ""; draw(true); } else paintTabs();
 }
 
 function draw(force) {
@@ -99,8 +101,8 @@ function drawNow(l, age) {
     const bar = $('div', 'left', $('i'));
     by('now').replaceChildren($('div', 'big c-' + top.c, X[top.c]), $('div', '', $('strong', '', '#' + top.n), $('p', '', `${NAME[top.c]}, ${clock(top.t)}. Ждём следующую игру`), bar));
     countdown(age);
-  } else by('now').replaceChildren($('div', 'big none', 'Нет данных'), $('div', '', $('strong', '', top ? 'Сейчас никто не присылает игры' : 'Пока не было ни одной записи'),
-    $('p', '', top ? `Последняя известная игра: #${top.n}, ${when(top.t)}. Новая появится здесь сама.` : 'Первая игра появится здесь сама.')));
+  } else by('now').replaceChildren($('div', 'big none', 'Нет данных'), $('div', '', $('strong', '', top ? 'Перерыв в ленте' : 'Ждём первую игру'),
+    $('p', '', top ? `#${top.n}, ${when(top.t)} МСК` : '')));
 }
 const countdown = age => { const i = document.querySelector('#now .left i'); if (i) i.style.transform = `scaleX(${Math.max(0, 1 - age / ROUND)})`; };
 
@@ -132,64 +134,111 @@ function pending(label) {
 const block = (title, sub, ...body) => $('div', '', $('h2', '', title), body[0]?.className === 'pending' ? null : $('p', 'sub', sub), ...body);
 const note = (e, text) => { e.dataset.tip = text; return e; };
 function drawCharts(l, now) {
-  by('charts').hidden = false;
+  const panel = by('charts');
+  panel.hidden = false;
+  const colors = Object.keys(X);
+  const a = 'Частота цветов', b = 'Цвета по десяткам игр', c = 'Паузы между 10X';
   if (!l) {
-    by('charts').replaceChildren(block('Как часто выпадал цвет', '', pending('Ещё 10 игр')), block('Цвета по десяткам игр','', pending('Ещё 20 игр')), block('Паузы между 10X','', pending('Ещё 3 выпадения 10X')));
+    panel.replaceChildren(block(a,'',pending('Нет записей за период')),block(b,'',pending('Нет игр за период')),block(c,'',pending('Нужно три 10X')));
     return;
   }
-  const s = stats(l, now), pct = v => Math.round(v * 100);
+  const s = stats(l, now);
+  const pct = v => (100*v).toLocaleString('ru',{maximumFractionDigits:1});
+  const inspect = (label,...parts) => {
+    const button = note($('button','inspect',...parts),label);
+    button.setAttribute('aria-label',label);
+    return button;
+  };
   const top = Math.max(.5, ...'WRGY'.split('').map(c => s.count[c] / s.total));
   const share = 'WRGY'.split('').map(c => {
     const v = s.count[c] / s.total, w = WHEEL[c] / 20, bar = $('i', 'c-' + c), mark = $('u');
     bar.style.width = v / top * 100 + '%'; mark.style.left = `calc(${w / top * 100}% - 1px)`;
-    return note($('div', 'share', $('span', 'x c-' + c, X[c]), $('div', 'track', bar, mark), $('em', '', $('b', '', pct(v) + '%'), ` / ${pct(w)}%`)), `${X[c]}: ${s.count[c]} из ${s.total}. На колесе ${WHEEL[c]} из 20 секторов, это ${pct(w)}%`);
+    return note($('button', 'inspect share', $('span', 'x c-' + c, X[c]), $('div', 'track', bar, mark), $('em', '', $('b', '', pct(v) + '%'), ` / ${pct(w)}%`)), `${X[c]}: ${s.count[c]} из ${s.total}. На колесе ${WHEEL[c]} из 20 секторов, это ${pct(w)}%`);
   });
-  const fact = (name, value, small) => $('div', '', $('dt', '', name), $('dd', '', value, small ? $('small', '', ' ' + small) : null));
-  const ago = c => s.since[c] == null ? ['не было', ''] : now - l.list[0].t > 600000 ? [when(l.list[s.since[c]].t), ''] : s.since[c] === 0 ? ['в последней игре', ''] : [String(s.since[c]), plural(s.since[c], 'игру назад', 'игры назад', 'игр назад')];
-  const facts = $('dl', 'facts', fact('Последний 10X', ...ago('Y')), fact('Последний 5X', ...ago('G')),
-    fact('Самая длинная серия', s.best.n > 1 ? `${s.best.n} × ${X[s.best.c]}` : 'нет', s.best.n > 1 ? 'подряд' : ''), fact('За выбранное время', games(s.total)));
-  const tens = s.tens, longest = Math.max(1, ...s.pauses.map(p => p.n)), pauses = s.pauses;
-  const positions = new Map([...by('charts').querySelectorAll('.cols')].map(e => [e.dataset.kind,e.scrollWidth-e.clientWidth-e.scrollLeft]));
-  const cols = (items, make) => {
-    const row = $('div', 'cols', ...items.map(make));
-    row.dataset.kind = items === tens ? 'tens' : 'pauses';
-    requestAnimationFrame(() => {
-      row.scrollLeft = row.scrollWidth - row.clientWidth - (positions.get(row.dataset.kind) || 0);
-    });
-    return row;
+  const fact = (title,value) => $('div','',$('dt','',title),$('dd','',value));
+  const last = k => s.since[k] == null ? '—' : when(l.list[s.since[k]].t);
+  const facts = $('dl','facts',fact('Последний 10X',last('Y')),fact('Последний 5X',last('G')),
+    fact('Самая длинная серия',s.best.n > 1 ? s.best.n+' × '+X[s.best.c] : '—'),fact('Всего записей',s.total.toLocaleString('ru')));
+  const {tens,pauses} = s;
+  const svg = (name,attrs) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg',name);
+    for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+    return el;
   };
-  const col = (label, text, ...parts) => { const b = $('button', '', ...parts); b.type = 'button'; b.setAttribute('aria-label', text); return note(b, text); };
-  by('charts').replaceChildren(
-    block('Как часто выпадал цвет', `${games(s.total)} за период. Белая риска показывает долю цвета на колесе.`, ...(s.total < 10 ? [pending(`Ещё ${games(10 - s.total)}`)] : share)),
-    block('За выбранный период', 'Считаются только записанные игры.', facts),
-    block('Цвета по десяткам игр', 'По 10 записей, свежие справа. Неполная группа в начале периода опущена.', ...(tens.length > 1 ? [
-      cols(tens, t => col('', `С #${t.from.n} по #${t.to.n}: ` + 'WRGY'.split('').filter(c => t.c[c]).map(c => `${X[c]} — ${t.c[c]}`).join(', '), ...'YGRW'.split('').filter(c => t.c[c]).map(c => { const i = $('i', 'c-' + c); i.style.height = t.c[c] * 10 + '%'; return i; }))),
-      $('div', 'axis', $('span', '', clock(tens[0].from.t)), $('span', '', clock(tens.at(-1).to.t))),
-      $('div', 'legend', ...'WRGY'.split('').map(c => $('span', '', $('i', 'c-' + c), X[c])))] : [pending(`Ещё ${games(20 - s.total)}`)])),
-    block('Паузы между 10X', `Сколько записанных игр прошло от одного 10X до другого.`, ...(pauses.length > 1 ? [
-      cols(pauses, p => { const i = $('i', 'c-Y'); i.style.height = Math.max(2, p.n / longest * 100) + '%'; return col('', `Перед 10X в игре #${p.until.n} прошло ${games(p.n)} без 10X`, i); }),
-      $('div', 'axis', $('span', '', `самая длинная: ${longest}`), $('span', '', `обычно: ${[...s.pauses].map(p => p.n).sort((a, b) => a - b)[Math.floor(s.pauses.length / 2)]}`))] : [pending('Ещё ' + (3 - s.count.Y) + (s.count.Y === 2 ? ' выпадение' : ' выпадения') + ' 10X')])));
+  function scroller(kind,body) {
+    const old = panel.querySelector('.'+kind);
+    const distance = old ? old.scrollWidth-old.clientWidth-old.scrollLeft : 0;
+    const pan = $('div','pan '+kind,body);
+    requestAnimationFrame(()=>{pan.scrollLeft=pan.scrollWidth-pan.clientWidth-distance;});
+    return pan;
+  }
+  function flow() {
+    if (!tens.length) return pending('До первой десятки ещё '+games(10-s.total));
+    const w=tens.length, hits=$('div','hits');
+    const plot=svg('svg',{viewBox:'0 0 '+w+' 10',preserveAspectRatio:'none','aria-hidden':true});
+    // Interpolate cumulative boundaries with identical easing. Every centre
+    // remains exact, layers never cross and all four always add up to ten.
+    const heights = Array(w).fill(0);
+    for (const k of colors) {
+      let d='', prev;
+      tens.forEach((group,i)=>{
+        const y = heights[i] += group.c[k];
+        d += i ? ' C'+i+' '+prev+' '+i+' '+y+' '+(i+.5)+' '+y : 'M0 '+y+' H.5';
+        prev = y;
+      });
+      const path=d+' H'+w;
+      plot.prepend(svg('path',{d:path+' V0 H0Z',fill:'var(--'+k+')'}));
+      if(k!=='Y') plot.append(svg('path',{d:path,stroke:'#101215','stroke-width':1.2,'vector-effect':'non-scaling-stroke',fill:'none'}));
+    }
+    const label = $('div','legend');
+    const show = group => label.replaceChildren($('time','',clock(group.to.t)),...colors.map(k=>$('span','',$('i','c-'+k),X[k],$('b','',String(group.c[k])))));
+    show(tens.at(-1));
+    tens.forEach((g,i)=>{
+      const tip=when(g.from.t)+' — '+clock(g.to.t)+'\n#'+g.from.n+' → #'+g.to.n+'\n'+colors.map(k=>X[k]+': '+g.c[k]).join('   ');
+      const btn=inspect(tip,$('time','',clock(g.to.t)));
+      btn.onpointerenter=btn.onfocus=btn.onclick=()=>show(g);
+      hits.append(btn);
+    });
+    hits.onpointerleave=hits.onfocusout=()=>show(tens.at(-1));
+    const graph=$('div','flow',plot,hits);
+    graph.style.minWidth=w*50+'px';
+    return $('div','',scroller('series',graph),label);
+  }
+  function bars() {
+    if (!pauses.length) return pending('Нужно ещё '+(2-s.count.Y)+' × 10X');
+    const max=Math.max(1,...pauses.map(p=>p.n));
+    const row=$('div','bars',...pauses.map(({n,until})=>{
+      const bar=$('i','c-Y',$('b','',String(n)));
+      bar.style.height=n/max*100+'%';
+      return inspect(when(until.t)+', #'+until.n+'\n'+games(n)+' между 10X',bar,$('time','',clock(until.t)));
+    }));
+    return scroller('intervals',row);
+  }
+  panel.replaceChildren(block(a,'Риска показывает долю на колесе',...share),block('В цифрах','Время по Москве',facts),
+    block(b,'Каждая отметка — 10 записей, новые справа',flow()),
+    block(c,'Число записанных игр между двумя 10X',bars()));
 }
 setInterval(() => document.hidden || draw(), 1000);
 document.addEventListener('visibilitychange', () => document.hidden || draw());
 
 // The number of confirmations is asked only for the game under the pointer.
 const minute = 60000;
-const localInput = t => new Date(t - new Date(t).getTimezoneOffset()*minute).toISOString().slice(0,16);
+const localInput = t => new Date(t + 180*minute).toISOString().slice(0,16);
 by('start').value = localInput(Date.now()-3600000);
 by('end').value = localInput(Date.now());
-let period = 'today', custom, exported = [], lastStats = '', waiting, failed = '';
+let period = '1440', custom, exported = [], lastStats = '', waiting, failed = '';
 const archive = {M:new Map(), O:new Map(), G:new Map()};
 const keyOf = g => g.n + '_' + g.d;
-const stamp = t => new Date(t).toLocaleString('ru',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const stamp = t => new Date(t).toLocaleString('ru',{timeZone:zone,day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 function bounds(now) {
-  const d = new Date(now); d.setHours(0,0,0,0);
-  if (period === 'today') return [+d, now];
-  if (period === 'yesterday') return [d.setDate(d.getDate()-1), new Date(now).setHours(0,0,0,0)-1];
+  const midnight = Math.floor((now+10800000)/86400000)*86400000-10800000;
+  if (period === 'today') return [midnight, now];
+  if (period === 'yesterday') return [midnight-86400000, midnight-1];
   if (period === 'custom') return custom;
   return [now - Number(period)*minute, now];
 }
 function choose(p) {
+  by('charts').replaceChildren(); lastStats = '';
   period = p; failed = '';
   for (const b of by('periods').children) b.setAttribute('aria-pressed', b.dataset.p === p);
   if (came.has(project)) refreshStats(Date.now());
@@ -201,7 +250,7 @@ for (const b of by('periods').children) b.onclick = () => {
 };
 by('range').onsubmit = e => {
   e.preventDefault();
-  const a = +new Date(by('start').value), b = +new Date(by('end').value);
+  const a = +new Date(by('start').value+'+03:00'), b = +new Date(by('end').value+'+03:00');
   if (b < a || a > Date.now() || b-a >= 7*86400000) {
     by('end').setCustomValidity('Выберите до 7 суток. Начало должно быть в прошлом и не позже конца.');
     by('end').reportValidity(); return;
@@ -229,14 +278,14 @@ function refreshStats(now) {
   const covered = history.ranges?.some(([a,b]) => a <= start && b >= until);
   const need = DB && raw[id].length >= LIMIT && until >= start && !covered;
   const status = by('coverage'), retry = by('retry'), dl = by('download');
-  const label = stamp(start)+' — '+stamp(end)+' · местное время';
+  const label = stamp(start)+' — '+stamp(end)+' МСК';
   if (waiting && (!need || waiting.query !== query)) { waiting.controller.abort(); waiting = null; }
   retry.hidden = true;
   if (need) {
     dl.disabled = true; exported = []; lastStats = '';
     by('charts').replaceChildren();
     retry.hidden = failed !== query;
-    status.textContent = label + (retry.hidden ? ' · Загружаем историю…' : ' · История загрузилась не полностью');
+    status.textContent = label + (retry.hidden ? ', Загружаем историю…' : ', История загрузилась не полностью');
     if (!waiting && retry.hidden) {
       const job = waiting = {query, controller:new AbortController()};
       older(id,start,until,job.controller.signal).catch(() => {
@@ -249,7 +298,7 @@ function refreshStats(now) {
   }
   exported = list.filter(g => g.t >= start && g.t <= end);
   dl.disabled = !exported.length;
-  const text = label+' · '+(exported.length ? games(exported.length) : 'Нет записей за период');
+  const text = label+', '+(exported.length ? games(exported.length) : 'Нет записей за период');
   if (status.textContent !== text) status.textContent = text;
   const k = [query,exported.length,exported[0]?.t,exported.at(-1)?.t,now - exported[0]?.t > 600000,day(now)].join();
   if (lastStats === k) return;
@@ -307,6 +356,7 @@ function show(e) {
 const hide = () => { clearTimeout(wait); shown = null; tip.hidden = true; };
 const target = e => e.target.closest?.('[data-key],[data-tip]');
 for (const name of ['pointerover', 'click']) document.addEventListener(name, e => { const r = target(e); r ? show(r) : hide(); });
+document.addEventListener('focusout', hide);
 document.addEventListener('focusin', e => { const r = target(e); if (r) show(r); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hide(); });
 document.addEventListener('scroll', hide, {passive: true, capture: true});
@@ -332,7 +382,7 @@ async function poll() {
       feed(id, cache[id]);
     }));
     fetched = Date.now();
-    if (polling) state('', 'Обновляется раз в 15 секунд');
+    if (polling) state('', 'Обновление каждые 15 с');
   } catch { if (polling) state('off', 'Нет связи с лентой, пробую снова'); }
 }
 const startPolling = () => { if (!polling) { polling = setInterval(poll, 15000); poll(); } };
@@ -347,7 +397,7 @@ else {
     const [{initializeApp}, db] = await Promise.all([import(V + 'firebase-app.js'), import(V + 'firebase-database.js')]);
     const base = db.getDatabase(initializeApp({databaseURL: NS ? `${DB}?ns=${NS}` : DB}));
     db.onValue(db.ref(base, '.info/connected'), s => {
-      if (s.val()) { online = true; clearTimeout(fallback); stopPolling(); state('', 'Новые игры появляются сами'); }
+      if (s.val()) { online = true; clearTimeout(fallback); stopPolling(); state('', 'Лента подключена'); }
       else if (online) { online = false; state('off', 'Связь пропала, подключаюсь снова'); setTimeout(() => { if (!online) startPolling(); }, 8000); }
     });
     for (const id of Object.keys(PROJECTS))

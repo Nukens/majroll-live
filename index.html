@@ -9,7 +9,7 @@
 <meta property="og:title" content="MajRoll: живая лента рулетки">
 <meta property="og:description" content="Последние игры рулетки Majestic RP, Россия Онлайн и GTA5RP.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23e5484d'/%3E%3Cpath d='M8 23V9l8 8 8-8v14' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <div class="wrap">
@@ -17,10 +17,10 @@
 <h1><b>MajRoll</b> Живая лента</h1>
 <nav><a href="#about">Откуда данные</a><a href="https://t.me/MajRoll">Telegram-канал</a><a class="buy" href="https://t.me/MajRoll_bot">Бот с программой</a></nav>
 </header>
-<p class="intro">Игроки собирают историю вместе. Выберите проект, чтобы увидеть, что выпадало до вашего входа.</p>
+
 <div id="bar"><div id="state" role="status">Загружаю игры…</div><div id="online" hidden></div></div>
 <main>
-<div class="key">12 интервалов · новые слева · пустые деления без данных</div>
+<div class="key">Последние 12 интервалов, новые слева</div>
 <div id="pick" role="group" aria-label="Проект"></div>
 
 <div id="now"></div>
@@ -28,21 +28,21 @@
 <section id="analysis" aria-labelledby="heading">
 <h2 id="heading">Статистика проекта</h2>
 <div id="periods" role="group" aria-label="Период статистики">
-<button data-p="15">15 минут</button><button data-p="60">Час</button><button data-p="180">3 часа</button><button data-p="today" aria-pressed="true">Сегодня</button><button data-p="yesterday">Вчера</button><button data-p="1440">24 часа</button><button data-p="custom">Свой период</button>
+<button data-p="15">15 минут</button><button data-p="60">Час</button><button data-p="180">3 часа</button><button data-p="today">Сегодня</button><button data-p="yesterday">Вчера</button><button data-p="1440" aria-pressed="true">24 часа</button><button data-p="custom">Свой период</button>
 </div>
-<form id="range" hidden><label>С <input type="datetime-local" id="start" required></label><label>По <input type="datetime-local" id="end" required></label><button>Применить</button><small>До 7 суток · местное время</small></form>
+<form id="range" hidden><label>С <input type="datetime-local" id="start" required></label><label>По <input type="datetime-local" id="end" required></label><button>Применить</button><small>До 7 суток, МСК</small></form>
 <div id="summary"><span id="coverage" role="status"></span><button id="retry" hidden>Повторить</button><button id="download" disabled>Скачать CSV ↓</button></div>
 <div id="charts"></div></section>
 </main>
-<p class="note">Игры присылает MajRoll у тех, кто сейчас смотрит рулетку. До новой записи пустые места с ≈ оцениваются по времени (около 45,5 с на игру). Между записями пропуски считаются по номерам с учётом шага нумерации проекта. Наведите на цвет или нажмите на него, чтобы увидеть число подтверждений. </p>
+<p class="note">Пустые деления означают пропуски. Знак ≈ показывает оценку по времени.</p>
 </div>
 <section id="about"><div class="wrap">
-<h2>Одна рулетка на весь проект</h2>
-<p>Вы вышли из Majestic RP, а через десять минут кто-то вошёл на другом сервере. У каждого раунда один номер на всех серверах Majestic RP. Новый участник сразу видит собранную до него историю и может продолжить её.</p>
-<ol><li><h3>MajRoll видит экран</h3>Когда открыта рулетка, программа на компьютере распознаёт номер игры и выпавший цвет по изображению с экрана. Для чтения цифр используется ИИ.</li>
-<li><h3>Игроки дополняют ленту</h3>После принятия условий программы результаты отправляются автоматически. В ленту попадают проект, номер, цвет и время. Изображения экрана для ленты не передаются.</li>
-<li><h3>Одна игра — одна запись</h3>Если результат увидели несколько человек, растёт число подтверждений. В статистике игра учитывается один раз. У каждого проекта своя история.</li></ol>
-<p class="soft">Ленту можно читать без установки программы. Прошлые результаты не гарантируют будущих.</p>
+<h2>Единый сайт со статистикой рулетки</h2>
+<p>Игроки с разных серверов собирают историю вместе. В каждом из трёх проектов своя лента.</p>
+<ol><li><h3>Как работает MajRoll</h3>ИИ распознаёт номер и цвет на экране. Снимки остаются на компьютере.</li>
+<li><h3>Что попадает в ленту</h3>После принятия условий MajRoll передаёт проект, номер игры, цвет и время.</li>
+<li><h3>Как считаются игры</h3>Повторы подтверждают результат. Нажмите на игру в ленте, чтобы увидеть число подтверждений.</li></ol>
+<p class="soft">История доступна без установки MajRoll. Прошлые результаты не предсказывают следующий цвет.</p>
 </div></section>
 <section id="mini"><div class="wrap"><details><summary>MajRoll Mini в Telegram</summary>
 <p>В Mini вы вводите цвета вручную. История бота ведётся отдельно от общей ленты.</p>
@@ -50,9 +50,9 @@
 <p class="soft">Mini не знает следующий цвет заранее. Это развлечение без гарантии выигрыша.</p></details>
 </div>
 </section>
-<footer class="wrap"><p><b>Программа MajRoll для Windows</b> сама видит номер и цвет в окне рулетки и ведёт историю за вас. <a href="https://t.me/MajRoll_bot">Бот с программой</a></p><div class="legal"><button data-doc="privacy">Политика конфиденциальности</button><button data-doc="terms">Пользовательское соглашение</button><a href="https://t.me/billionare_money">@billionare_money</a></div></footer>
+<footer class="wrap"><div class="legal"><button data-doc="privacy">Политика конфиденциальности</button><button data-doc="terms">Пользовательское соглашение</button><a href="https://t.me/billionare_money">@billionare_money</a></div></footer>
 <dialog id="privacy" aria-labelledby="privacy-title"><article><form method="dialog"><button aria-label="Закрыть">×</button></form>
-<h2 id="privacy-title">Политика конфиденциальности</h2><p>MajRoll Live · 13 декабря 2026 г.</p><h3>Когда вы открываете сайт</h3>
+<h2 id="privacy-title">Политика конфиденциальности</h2><p>MajRoll Live, 13 декабря 2026 г.</p><h3>Когда вы открываете сайт</h3>
 <p>Для просмотра MajRoll Live не нужны регистрация, имя, телефон или почта. Мы не подключаем рекламные пиксели и аналитику посещений. Код страницы не устанавливает собственные рекламные или аналитические cookie. Браузер может сохранять технические настройки соединения и кэш файлов.</p>
 <h3>Кому поступают запросы</h3>
 <p>Страницу отдаёт <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub Pages</a>. GitHub записывает IP-адрес посетителя в целях безопасности. Сроки и условия определяет <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">политика GitHub</a>.</p>
@@ -62,18 +62,18 @@
 <p>Эта политика касается сайта. У программы и Telegram-бота отдельные функции. При переходе в Telegram действуют <a href="https://telegram.org/privacy">правила Telegram</a>.</p>
 <h3>Обращения</h3>
 <p>Если вы пишете нам в Telegram, мы видим ваш профиль и сообщение. Используем их для ответа и рассмотрения запроса. Для уточнения, исправления, ограничения обработки или удаления данных укажите страницу, примерное время и суть вопроса. Не присылайте пароли. По журналам провайдеров можно также обратиться к ним напрямую. Вы вправе обратиться в уполномоченный орган или суд.</p>
-<p>Связь с MajRoll в Telegram · <a href="https://t.me/billionare_money">@billionare_money</a></p></article></dialog>
+<p>Связь с MajRoll в Telegram, <a href="https://t.me/billionare_money">@billionare_money</a></p></article></dialog>
 <dialog id="terms" aria-labelledby="terms-title"><article><form method="dialog"><button aria-label="Закрыть">×</button></form>
-<h2 id="terms-title">Пользовательское соглашение</h2><p>MajRoll Live · 13 декабря 2026 г.</p><h3>Назначение сайта</h3>
+<h2 id="terms-title">Пользовательское соглашение</h2><p>MajRoll Live, 13 декабря 2026 г.</p><h3>Назначение сайта</h3>
 <p>MajRoll Live бесплатно показывает историю виртуальных игровых событий и статистику по полученным записям. Сайт не принимает ставки, платежи или депозиты и не выплачивает выигрыши. Обозначения 2X, 3X, 5X и 10X относятся к игровой механике.</p>
 <h3>Как читать результаты</h3>
 <p>Данные поступают от работающих копий MajRoll и могут содержать ошибки, задержки и пропуски. Пустые интервалы до следующего результата приблизительны. Статистика не гарантирует будущий результат. Используйте сервис с учётом возрастных ограничений и правил своей игры и страны.</p>
 <h3>Условия использования</h3>
 <p>Не подменяйте результаты, не вмешивайтесь в работу сайта и не пытайтесь получить доступ к чужим данным. При сбоях или обновлениях доступ может прерываться. Права на названия и материалы игр принадлежат их правообладателям.</p>
 <p>Ссылки на программу и Telegram ведут к отдельным сервисам. Покупки и использование этих сервисов регулируются их условиями. Настоящие условия не ограничивают обязательные права пользователей по применимому закону. Дата редакции указана вверху документа.</p>
-<p>Связь с MajRoll в Telegram · <a href="https://t.me/billionare_money">@billionare_money</a></p></article></dialog>
+<p>Связь с MajRoll в Telegram, <a href="https://t.me/billionare_money">@billionare_money</a></p></article></dialog>
 <div id="tip" role="tooltip" hidden></div>
 <script src="config.js"></script>
-<script type="module" src="app.js?v=12"></script>
+<script type="module" src="app.js?v=13"></script>
 </body>
 </html>

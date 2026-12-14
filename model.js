@@ -3,7 +3,12 @@
 export const ROUND = 45500, FRESH = 65000, TWIN = 180000;
 export const WHEEL = {W: 9, R: 6, G: 4, Y: 1};   // sectors out of 20
 
-const sound = raw => Object.values(raw || {}).filter(g => g && WHEEL[g.c] && Number.isFinite(g.n) && Number.isFinite(g.t));
+// Feed v1: Firebase objects are keyed by game number and UTC day.
+// Fixtures and normalized snapshots may be passed as arrays.
+const sound = raw => Object.entries(raw || {}).flatMap(([key,g]) =>
+  g && Object.hasOwn(WHEEL,g.c) && Number.isSafeInteger(g.n) && Number.isSafeInteger(g.d)
+    && Number.isSafeInteger(g.t) && g.t > 0 && g.t <= 8640000000000000
+    && (Array.isArray(raw) || key === g.n+'_'+g.d) ? [g] : []);
 export const clean = (id, raw) => sound(raw).map(g => ({...g, p: id})).sort((a, b) => b.t - a.t || b.n - a.n);
 
 // Majestic and Russia Online turn one wheel: same number, same minutes, same colour.
@@ -54,12 +59,15 @@ export function split(games) {
 // Project-wide history. Numbering can restart, but that does not create a server.
 export function shared(list) { return list.length ? {list, step:stepOf(list)} : null; }
 function distance(a,b,step) {
-  const d = (a.n-b.n)/step;
+  const jump = a.n-b.n, dt = a.t-b.t;
+  if ((jump === 1 || jump === 2) && Math.abs(dt-ROUND) <= 6000) return 1;
+  if (jump === 2 && Math.abs(dt-2*ROUND) <= 12000) return 2;
+  const d = jump/step;
   return Number.isInteger(d) && d > 0 && d <= 8 + 2.4*(a.t-b.t)/ROUND ? d : null;
 }
 // The ribbon follows numbers: a game nobody saw keeps its own empty place,
 // a long silence becomes one mark with the count. Newest first.
-// Timing only affects the leading empty cells. Closed intervals use recorded numbers.
+// Timing resolves a local switch between +1 and +2.
 export const elapsedRounds = age => Math.max(0, Math.floor(age / ROUND));
 export function preview(lane, now, size = 12) {
   const cells = Array(size).fill(null);
@@ -90,7 +98,7 @@ export function slots({step, list}, now, most = 8) {
     const next = list[i + 1];
     if (next) {
       const d = distance(g,next,step);
-      if (d) empty(d - 1, next.t, g.t, g.n - step, false);
+      if (d) empty(d - 1, next.t, g.t, g.n - (g.n-next.n)/d, false);
       else out.push({boundary:true});
     }
   });
@@ -103,7 +111,7 @@ export function stats({step, list}, now) {
   let best = {n: 0}, run = null;
   list.forEach((g, i) => {            // only numbers that really go one after another
     const prev = list[i - 1];
-    run = prev && prev.c === g.c && prev.n - g.n === step ? {...run, n: run.n + 1} : {c: g.c, n: 1};
+    run = prev && prev.c === g.c && distance(prev,g,step) === 1 ? {...run, n: run.n + 1} : {c: g.c, n: 1};
     if (run.n > best.n) best = run;
   });
   const hour = list.filter(g => now - g.t < 3600000).length;
