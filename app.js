@@ -12,6 +12,7 @@ const state = (cls, text) => { by('state').className = cls; by('state').textCont
 const url = (path, query = '') => `${DB}/${path}.json?${query}${NS ? '&ns=' + NS : ''}`;
 const plural = (n, one, few, many) => n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
 const games = n => `${n.toLocaleString('ru')} ${plural(n, 'игра', 'игры', 'игр')}`;
+const overGames = n => 'за '+n.toLocaleString('ru')+' '+plural(n,'игру','игры','игр');
 const zone = 'Europe/Moscow';
 const clock = t => new Date(t).toLocaleTimeString('ru', {timeZone:zone,hour: '2-digit', minute: '2-digit'});
 const day = t => new Date(t).toLocaleDateString('ru', {timeZone:zone,day: 'numeric', month: 'long'});
@@ -181,7 +182,7 @@ function drawCharts(l, now) {
       X[c]+(last ? ', '+time+' МСК, #'+last.n : ' за период не встречался'),
       open ? 'Подряд без цвета — '+value+'. Дальше граница периода или пробел.' :
         n ? 'После выпадения — '+games(n)+'.' : 'Выпал в последней записанной игре.',
-      n ? 'Вероятность не увидеть '+X[c]+' за '+games(n)+' — '+odds(score)+'.' : '',
+      n ? 'Вероятность не увидеть '+X[c]+' '+overGames(n)+' — '+odds(score)+'.' : '',
       'Редкая пауза от '+limit+' игр. При независимых вращениях шанс '+X[c]+' остаётся '+pct(WHEEL[c]/20)+'%.'
     ].filter(Boolean).join('\n');
     const fill=$('i','c-'+c);
@@ -291,7 +292,7 @@ function drawCharts(l, now) {
     head('delay-head','Последнее выпадение','Игр подряд без цвета'),...delays);
   const partial=s.delays.find(d=>d.open);
   if (partial) gaps.append($('p','break-note',partial.n < s.total
-    ? '≥ означает «не меньше». После пропуска в ленте подряд записано '+games(partial.n)+'.'
+    ? '≥ означает «не меньше». Подряд после пропуска в ленте — '+games(partial.n)+'.'
     : '≥ означает «не меньше». Пауза могла начаться до первой записи.'));
   const tail=$('div','chart-guide',
     $('p','','Редкая пауза бывает не чаще чем в 5 из 100 отрезков такой длины. Шанс на следующую игру прежний.'),about);
