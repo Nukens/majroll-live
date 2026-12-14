@@ -171,10 +171,11 @@ function drawCharts(l, now) {
     const time=last ? (open ? when(last.t) : n ? elapsed(lastTime-last.t) : clock(last.t)) : 'нет в периоде';
     const value=open ? '≥ '+games(n) : n ? games(n) : 'Последняя';
     const hint=[
-      X[c]+(last ? ' в '+when(last.t)+' МСК, #'+last.n : ' за период не встречался'),
-      open ? 'Видим только последние '+games(n)+' подряд без цвета.' : 'После выпадения прошло '+games(n)+'.',
-      'Доля на колесе '+pct(WHEEL[c]/20)+'%. Без этого цвета в отрезке из '+n+' игр — '+odds(score)+'.',
-      'Порог 5% от '+limit+' игр.'
+      X[c]+(last ? ', '+when(last.t)+' МСК, #'+last.n : ' за период не встречался'),
+      open ? 'Подряд без цвета — ≥ '+games(n)+'. Дальше граница периода или пробел.' :
+        n ? 'После выпадения — '+games(n)+'.' : 'Выпал в последней игре.',
+      'Доля на колесе '+pct(WHEEL[c]/20)+'%.'+(n ? ' Вероятность такой паузы на заданном отрезке — '+odds(score)+'.' : ''),
+      'Порог редкости 5% — '+games(limit)+'.'
     ].join('\n');
     const fill=$('i','c-'+c);
     fill.style.width=Math.min(100,score/Math.log(100)*100)+'%';
@@ -189,7 +190,7 @@ function drawCharts(l, now) {
     if (!r || (streak && r.n<2)) return $('div','record',$('small','',label),$('b','','Нет повторов'));
     const title=streak ? r.n+' подряд' : games(r.n)+' без';
     const text=when(r.from.t)+' — '+when(r.to.t)+' МСК\n#'+r.from.n+' → #'+r.to.n+
-      '\n'+(streak ? X[r.c]+' во всех играх' : 'Без '+X[r.c])+' в заранее выбранном отрезке из '+r.n+' игр — '+odds(r.score)+'.';
+      '\n'+(streak ? X[r.c]+' во всех играх' : 'Без '+X[r.c])+' ('+games(r.n)+'). Вероятность на заданном отрезке — '+odds(r.score)+'.';
     const mark=$('span','x c-'+r.c,X[r.c]);
     const line=streak ? $('b','',mark,title) : $('b','',title,mark);
     const rare = r.score>=Math.log(20);
