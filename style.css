@@ -77,7 +77,7 @@ article p{color:#cccdd2;margin:10px 0;line-height:1.55}
 .go .buy{width:100%;justify-content:center}
 }
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}.new span,.ghost:after{animation:none}}
-.intro{color:#d5d5d9;margin:14px 0 6px}
+
 #analysis{margin-top:32px;border-top:1px solid var(--line);padding-top:22px}
 #heading{font-size:23px;margin:0 0 14px}
 #periods,#range,#summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -123,7 +123,7 @@ summary{cursor:pointer;font-weight:600}
 .hits,.bars{display:flex}
 .hits button,.bars button{flex:1;position:relative}
 .hits button:before{content:"";position:absolute;inset:0 auto 0 50%;border-left:1px solid #10121533}
-.hits button:is(:hover,:focus-visible):before{border-left:2px solid #101215;box-shadow:1px 0 white}
+.hits button.current:before{border-left:2px solid #101215;box-shadow:1px 0 white}
 .pan time{position:absolute;top:calc(100% + 6px);left:0;width:100%;font-size:12px;color:var(--soft)}
 .legend,.legend span{display:flex;align-items:center;gap:8px}
 .legend{margin-top:12px;gap:clamp(12px,4vw,36px);color:var(--soft);font-size:14px}

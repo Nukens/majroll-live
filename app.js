@@ -114,7 +114,7 @@ function drawRibbon(l, now) {
   by('ribbon').hidden = !l;
   by('ribbon').replaceChildren(...(l ? slots(l, now) : []).slice(0, 160).map(s => {
     if (s.boundary) return $('li','gap','Смена нумерации');
-    if (s.gap) { const e = $('li', 'gap', $('b', '', (s.guess ? 'около ' : '') + games(s.gap)), `без записей, ${when(s.from)}–${s.guess ? 'сейчас' : clock(s.until)}`); return e; }
+    if (s.gap) { const e = $('li', 'gap', $('b', '', (s.guess ? '≈ ' : '') + games(s.gap)), `без записей, ${when(s.from)}–${s.guess ? 'сейчас' : when(s.until)}`); return e; }
     if (s.empty) { const e = $('div', 'cell none', $('span'), $('small', '', s.guess ? '≈' : s.empty)); e.title = s.guess ? 'Оценка по времени, номер пока неизвестен' : `#${s.empty}: никто не прислал`; return $('li', '', e); }
     const g = s.game, key = `${g.n}_${g.d}`, b = $('button', 'cell', $('span', 'c-' + g.c, X[g.c]), $('small', '', g.n));
     b.type = 'button'; Object.assign(b.dataset, {key, c: g.c, t: g.t, from: [g, ...(g.also || [])].map(x => `${x.p}/${x.n}_${x.d}`).join(' ')});
@@ -135,11 +135,12 @@ const block = (title, sub, ...body) => $('div', '', $('h2', '', title), body[0]?
 const note = (e, text) => { e.dataset.tip = text; return e; };
 function drawCharts(l, now) {
   const panel = by('charts');
+  if (shown && [...panel.querySelectorAll('[data-tip]')].some(el=>el.dataset.tip===shown)) hide();
   panel.hidden = false;
   const colors = Object.keys(X);
   const a = 'Частота цветов', b = 'Цвета по десяткам игр', c = 'Паузы между 10X';
   if (!l) {
-    panel.replaceChildren(block(a,'',pending('Нет записей за период')),block(b,'',pending('Нет игр за период')),block(c,'',pending('Нужно три 10X')));
+    panel.replaceChildren(block(a,'',pending('Нет записей за период')),block(b,'',pending('Нет игр за период')),block(c,'',pending('Нужно два 10X')));
     return;
   }
   const s = stats(l, now);
@@ -196,10 +197,20 @@ function drawCharts(l, now) {
     tens.forEach((g,i)=>{
       const tip=when(g.from.t)+' — '+clock(g.to.t)+'\n#'+g.from.n+' → #'+g.to.n+'\n'+colors.map(k=>X[k]+': '+g.c[k]).join('   ');
       const btn=inspect(tip,$('time','',clock(g.to.t)));
-      btn.onpointerenter=btn.onfocus=btn.onclick=()=>show(g);
+      btn.onpointerenter=btn.onfocus=btn.onclick=()=>{
+        hits.querySelector('.current')?.classList.remove('current');
+        btn.classList.add('current');
+        show(g);
+      };
       hits.append(btn);
     });
-    hits.onpointerleave=hits.onfocusout=()=>show(tens.at(-1));
+    const reset = () => {
+      hits.querySelector('.current')?.classList.remove('current');
+      hits.lastElementChild.classList.add('current');
+      show(tens.at(-1));
+    };
+    reset();
+    hits.onpointerleave=hits.onfocusout=reset;
     const graph=$('div','flow',plot,hits);
     graph.style.minWidth=w*50+'px';
     return $('div','',scroller('series',graph),label);
